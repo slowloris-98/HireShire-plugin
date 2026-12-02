@@ -1,5 +1,6 @@
 1. Cover letter only where it is a required field
 2. Humanization of the application answers, remove hyphens, semi colans, etc.
+
 3. When writting cover letters / answers take a look at current date and the dates in the resume, 
     so that the answer says if finished masters already or still pursuing instead of assuming
 4. Reduce claude.md
