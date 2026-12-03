@@ -29,6 +29,12 @@ Consequences already worked out, which should not be re-derived:
   want re-checked. That is the same rule as `_RETRYABLE_SKIP_REASONS` below: a 404 on
   one sweep is a deferral, not a verdict, and the two must not be confused.
 
+  `scraper.exclude_companies` is **not** that list coming back. It is written only by
+  the user (via `setup_cli set scraper`), never grows on its own, and lives in DATA's
+  `scraper.yaml`. `load_config` drops every company whose `CompanyConfig.name` matches,
+  case-insensitively, so no request is made: the slug for most boards, the company part
+  of a Workday compound slug, the handler name for direct portals, the label for Oracle.
+
   The price, accepted: a default sweep goes from ~9,805 companies to all 15,871, and
   ~6,066 of those requests get a 404. It is paid in a phase that is already I/O-bound
   and rate-limited per board. `docs/SPECS.md`'s default-sweep figure was always the

@@ -81,6 +81,9 @@ class ScraperSettings(BaseModel):
     company_timeout_s: float = 600.0
     max_age_hours: Optional[int] = None  # None = fetch all jobs regardless of age
     location_filter: list[str] = []      # empty = no filter; substring match against location + offices
+    # Companies never requested at all. User-written only, so it is not the removed
+    # auto-growing skip list (see scraper.py). Matches CompanyConfig.name, any case.
+    exclude_companies: list[str] = []
     db_path: str = "hireshire.db"        # shared SQLite datastore; relative = under the plugin data dir
 
     # How often the orchestrator re-sweeps, in hours. Read by the monitor wrapper
@@ -297,4 +300,6 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         gem_path=_p("gem", "gem_companies.json"),
         oracle_path=_p("oracle", oracle_tenants.FILENAME),
     )
+    excluded = {c.strip().casefold() for c in settings.exclude_companies}
+    companies = [c for c in companies if c.name.casefold() not in excluded]
     return AppConfig(settings=settings, companies=companies)

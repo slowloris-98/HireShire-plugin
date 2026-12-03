@@ -165,7 +165,11 @@ Four things about the applier that are easy to break:
   covers tools, languages, frameworks and platforms only. Employers, titles, degrees,
   dates, certifications, licences, clearances and background answers are never
   invented. Do not widen the exception, and do not "restore" the strict rule without
-  asking. Graduation dates are answerable because the user states them:
+  asking. A salary field gets the posting's own stated range and nothing else: no range
+  means "Open / negotiable" or `Required question: salary`, never a made-up figure.
+  `build_prompt` passes `today` because the model has no clock: whether a degree is
+  "pursuing" or "completed" is read from its date against `today`, not assumed.
+  Graduation dates are answerable because the user states them:
   setup reads each degree off the resume, the user confirms the month, and it is stored
   in `education` as `YYYY-MM`, so a degree with no confirmed date is omitted, never
   guessed. `postal_code` is asked the same way and stays a string. Screening answers (`work_authorized`, `requires_sponsorship`,

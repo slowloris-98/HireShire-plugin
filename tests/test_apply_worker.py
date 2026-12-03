@@ -977,6 +977,22 @@ def test_the_prompt_carries_postal_code_and_education(tmp_path):
     assert "`postal_code`" in rules and "`education`" in rules
 
 
+def test_the_prompt_carries_today_and_the_writing_rules(tmp_path):
+    """Degree status is read against `today`; salary comes from the posting's range;
+    answers avoid dashes, semicolons and stock openers."""
+    import datetime
+    dirs = worker.SessionDirs(cwd=tmp_path, out_dir=tmp_path,
+                              resume_path=tmp_path / "resume.pdf")
+    prompt = worker.build_prompt(_job("j1"), _settings(tmp_path), dirs, "RESUME")
+    inputs = json.loads(prompt.split("```json\n", 1)[1].split("\n```", 1)[0])
+    assert inputs["today"] == datetime.date.today().isoformat()
+
+    rules = " ".join(worker.PROMPT_PATH.read_text(encoding="utf-8").split())
+    assert "posting states a pay range" in rules
+    assert "No em dashes or en dashes and no semicolons" in rules
+    assert "`today` is the current date" in rules
+
+
 def test_cancelling_the_worker_kills_the_session_in_flight(tmp_path, launcher):
     calls, script, killed = launcher
     script.append(_Proc(hang=True))

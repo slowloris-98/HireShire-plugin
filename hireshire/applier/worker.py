@@ -56,7 +56,7 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Literal, Optional
 
@@ -383,6 +383,8 @@ def build_prompt(job: dict, settings: ApplierSettings, dirs: SessionDirs,
         "resume_path": str(dirs.resume_path),
         "screenshot_path": str(dirs.out_dir / _screenshot_name(job)),
         "generate_cover_letter": settings.generate_cover_letter,
+        # The model has no clock: degree status ("pursuing" vs "completed") is read against this.
+        "today": date.today().isoformat(),
     }
     return (
         PROMPT_PATH.read_text(encoding="utf-8").replace(TOOL_PREFIX_TOKEN, tool_prefix)

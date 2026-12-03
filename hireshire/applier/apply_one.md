@@ -68,8 +68,10 @@ Find the resume/CV file input and upload the file at `resume_path`.
 ## 5. Cover letter
 
 Only if `generate_cover_letter` is true and the form asks for one. Three paragraphs:
-why this role and company; two or three genuinely relevant experiences drawn from the
-resume; a forward-looking close.
+first, the applicant's most relevant experience, then why they want to contribute at
+this company, tied to something specific in the job description; second, two or three
+more genuinely relevant experiences drawn from the resume; a short forward-looking
+close. Follow **Writing style** in step 6.
 
 ## 6. Remaining questions
 
@@ -99,6 +101,12 @@ posting page (open its description tab if the form hides it). The rules that mat
   degree is expected, so answer "expected" or pick that option where the form offers
   one. A graduation date in neither is never invented: if it is required, the outcome is
   `error` with `Required question: education`.
+- **Degree status, everywhere you write about it**: `today` is the current date. Compare
+  it with each degree's `graduation`, or the resume's end date when there is none. A
+  degree ending after `today` is still in progress: say "pursuing" or "expected
+  <Month YYYY>", never "completed" or "I hold". One ending on or before `today` is
+  finished. Never assume either way; read the dates. This applies to the cover letter
+  and every essay as much as to the education fields.
 - ZIP / postal code: `postal_code`. If it is empty and the field is required, the
   outcome is `error` with `Required question: zip code`.
 - **A tool or technology the resume does not show** is the one deliberate exception,
@@ -115,16 +123,29 @@ posting page (open its description tab if the form hides it). The rules that mat
   us about yourself", "Anything else we should know?"): write 3-5 sentences. Build
   them from the resume's summary and most relevant experience, tied to specifics the
   job description names — the product, the team's problem, the stack. Plain and
-  concrete; no superlatives, no restating the job title back.
+  concrete; no superlatives, no restating the job title back. Follow **Writing style**.
+- **Writing style**, for every essay, paragraph and cover letter:
+  - Open with the applicant's own experience: a concrete role, project or result from
+    the resume. The next sentence says why they want to contribute at this company,
+    tied to something the job description names.
+  - Write like a person: short, plain, first-person sentences.
+  - No em dashes or en dashes and no semicolons. Use a full stop or a comma instead.
+    Ordinary hyphenated words ("full-stack") are fine.
+  - No stock phrases: "I am excited to join", "I am thrilled", "passionate about",
+    "I am writing to express", "dynamic", "leverage", "synergy", or anything like them.
 - Years of experience in general: estimate conservatively from the resume's dates.
 - Work authorization: `work_authorized`. Sponsorship required: `requires_sponsorship`.
   If either is `null` the user was never asked; answer authorized **yes** and
   sponsorship **no**, unless the resume contradicts it.
 - Willing to relocate: `willing_to_relocate`. If it is `null` and the question is
   required, the outcome is `error`.
-- Salary expectation: "Open / negotiable". Salary history: "Prefer not to disclose".
-  Start date or notice period: "Flexible". If the field accepts only a number or a
-  date, the outcome is `error`.
+- Salary expectation: if the posting states a pay range, enter that same range, in
+  the field's format (its lower bound when the field takes a single number). If the
+  posting states no range, answer "Open / negotiable"; if the field then accepts only a
+  number or a range, the outcome is `error` with `Required question: salary`. Never
+  make up a figure.
+- Salary history: "Prefer not to disclose". Start date or notice period: "Flexible".
+  If the field accepts only a date, the outcome is `error`.
 - Demographic / EEO questions (gender, race/ethnicity, disability, veteran status):
   answer from `self_identification`, choosing the form's option closest in meaning —
   `not_protected_veteran` is "I am not a protected veteran", `two_or_more` is "Two or
