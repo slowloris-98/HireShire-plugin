@@ -121,6 +121,10 @@ PHASE_SPECS: dict[str, PhaseSpec] = {
                 ("settings", "location_filter"), "str_list",
                 "Locations to keep. Case-insensitive substring match; empty means no filter.",
             ),
+            "exclude_companies": FieldSpec(
+                ("settings", "exclude_companies"), "str_list",
+                "Companies never scraped at all, by slug or name; case-insensitive.",
+            ),
             "max_age_hours": FieldSpec(
                 ("settings", "max_age_hours"), "int",
                 "Only keep jobs posted in the last N hours.",

@@ -4,6 +4,15 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.35.0] — 2026-12-03
+
+### Added
+
+- **Skip a company entirely.** A new `exclude_companies` scraper setting lists
+  companies that are never searched at all, so they cost no time and no scoring. Ask
+  Claude to add one (for example `spacex`), and it writes the setting for you; matching
+  ignores case. Empty by default, so nothing changes until you use it.
+
 ## [0.34.0] — 2026-11-17
 
 ### Added
