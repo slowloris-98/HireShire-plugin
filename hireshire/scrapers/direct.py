@@ -15,7 +15,8 @@ Meta were once thought to need a browser, and neither does: Microsoft's 403
 400 goes away once a request carries browser fetch metadata. Lumen, Qualcomm and
 Applied Materials are Eightfold tenants like Microsoft and share its walk (`handlers/eightfold.py`);
 every further Eightfold tenant is a row in `config/eightfold_tenants.json`, bound to
-that same walk with no module of its own. Rivian is a Jibe board. See each handler.
+that same walk with no module of its own. Rivian is a Jibe board. Avature employers are
+rows in `config/avature_tenants.json`, read by `handlers/avature.py`. See each handler.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from hireshire.models.job import Job
 from hireshire.rate_limit import RateLimiter
 from hireshire.scrapers.base import AbstractScraper
 from hireshire.scrapers.handlers import (
-    amazon, apple, appliedmaterials, eightfold, google, intuit, lumen, meta, microsoft,
+    amazon, apple, appliedmaterials, avature, eightfold, google, intuit, lumen, meta, microsoft,
     qualcomm, rivian,
 )
 
@@ -55,6 +56,8 @@ _HANDLERS = {
 # Every other Eightfold tenant is a row in config/eightfold_tenants.json. A module
 # above wins on a token clash: it is the one carrying notes about that tenant.
 _HANDLERS.update({t: h for t, h in eightfold.handlers_from_file().items() if t not in _HANDLERS})
+# Avature portals are rows in config/avature_tenants.json; earlier entries win a clash.
+_HANDLERS.update({t: h for t, h in avature.handlers_from_file().items() if t not in _HANDLERS})
 
 # These portals soft-block non-browser user agents, so present a browser one
 # (same approach as workday.py / bamboohr.py).

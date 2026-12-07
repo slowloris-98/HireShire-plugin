@@ -254,7 +254,11 @@ def _load_companies_from_jsons(
     if direct_path is not None:
         # The data-file Eightfold tenants ride the direct board: on when it is on.
         named = set(direct)
-        for entry in tenants.entries(direct_path.parent / tenants.FILENAME):
+        # Avature portals ride it the same way.
+        rows = (tenants.entries(direct_path.parent / tenants.FILENAME)
+                + tenants.entries(direct_path.parent / tenants.AVATURE_FILENAME,
+                                  tenants.AVATURE_FIELDS))
+        for entry in rows:
             if entry["token"] not in named:
                 named.add(entry["token"])
                 companies.append(CompanyConfig(name=entry["token"], direct_token=entry["token"]))

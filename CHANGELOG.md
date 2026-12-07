@@ -4,6 +4,16 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.37.0] — 2026-12-07
+
+### Added
+
+- **Avature career sites.** 48 employers that hire through Avature (Synopsys, UCLA
+  Health, Bloomberg, TQL, Xerox, ManTech and others) are now searched as part of the
+  direct portals, which are in the default sweep, so existing installs pick them up
+  with no setup. Avature shows no posting date, so the first sweep takes in each
+  site's current openings once.
+
 ## [0.36.0] — 2026-12-07
 
 ### Added

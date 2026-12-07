@@ -1,4 +1,4 @@
-"""Run every discovery tool in turn: slugs (Greenhouse, Lever, Ashby, Gem, Pinpoint), Eightfold, Oracle.
+"""Run every discovery tool in turn: slugs (Greenhouse, Lever, Ashby, Gem, Pinpoint), Eightfold, Oracle, Avature.
 
 A maintenance tool, never run by the engine. Each tool keeps its own rules and
 output; this only forwards the flags they share and reports the worst exit code.
@@ -17,11 +17,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import discover_avature  # noqa: E402
 import discover_eightfold  # noqa: E402
 import discover_oracle  # noqa: E402
 import discover_slugs  # noqa: E402
 
-TOOLS = (discover_slugs, discover_eightfold, discover_oracle)
+TOOLS = (discover_slugs, discover_eightfold, discover_oracle, discover_avature)
 
 
 def main(argv: list[str] | None = None) -> int:
