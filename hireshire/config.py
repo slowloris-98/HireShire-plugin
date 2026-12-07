@@ -18,6 +18,7 @@ class CompanyConfig(BaseModel):
     lever_token: Optional[str] = None
     ashby_token: Optional[str] = None
     gem_token: Optional[str] = None
+    pinpoint_token: Optional[str] = None
     bamboohr_token: Optional[str] = None
     workday_token: Optional[str] = None
     # Single-tenant career portals (Amazon/Apple/Google/Intuit/Meta/Microsoft). The
@@ -45,6 +46,8 @@ _DEFAULT_RATE_LIMITS = {
     "ashby": RateLimitConfig(concurrency=4, min_interval_s=0.5),
     # No published limit; 1,070 slug checks at 8-way concurrency drew no 429.
     "gem": RateLimitConfig(concurrency=8, min_interval_s=0.0),
+    # One host per employer (<slug>.pinpointhq.com), one GET each; no published limit.
+    "pinpoint": RateLimitConfig(concurrency=8, min_interval_s=0.0),
     "bamboohr": RateLimitConfig(concurrency=6, min_interval_s=0.0),
     "workday": RateLimitConfig(concurrency=8, min_interval_s=0.0),
     # Only 3 companies, all big-tech portals with no published limits — stay polite.
@@ -63,6 +66,7 @@ _DEFAULT_COMPANY_CONCURRENCY = {
     "lever": 8,
     "ashby": 4,
     "gem": 6,
+    "pinpoint": 6,
     "bamboohr": 5,
     "workday": 5,
     "direct": 6,
@@ -108,7 +112,7 @@ class ScraperSettings(BaseModel):
     # two requests per company) are the two biggest lists and dominate run time,
     # so they are opt-in. A disabled board's slug file is never even read.
     enabled_platforms: list[str] = Field(
-        default_factory=lambda: ["greenhouse", "ashby", "lever", "gem", "direct", "oracle"]
+        default_factory=lambda: ["greenhouse", "ashby", "lever", "gem", "direct", "oracle", "pinpoint"]
     )
 
     # Per-source throttling. Overridable via `settings.rate_limits` in config/scraper.yaml
@@ -188,6 +192,10 @@ class AppConfig(BaseModel):
         return [c for c in self.companies if c.gem_token]
 
     @property
+    def pinpoint_companies(self) -> list[CompanyConfig]:
+        return [c for c in self.companies if c.pinpoint_token]
+
+    @property
     def bamboohr_companies(self) -> list[CompanyConfig]:
         return [c for c in self.companies if c.bamboohr_token]
 
@@ -221,6 +229,7 @@ def _load_companies_from_jsons(
     direct_path: Path | None,
     gem_path: Path | None = None,
     oracle_path: Path | None = None,
+    pinpoint_path: Path | None = None,
 ) -> list[CompanyConfig]:
     companies: list[CompanyConfig] = []
     for slug in _read_slugs(ashby_path):
@@ -231,6 +240,8 @@ def _load_companies_from_jsons(
         companies.append(CompanyConfig(name=slug, lever_token=slug))
     for slug in _read_slugs(gem_path):
         companies.append(CompanyConfig(name=slug, gem_token=slug))
+    for slug in _read_slugs(pinpoint_path):
+        companies.append(CompanyConfig(name=slug, pinpoint_token=slug))
     for slug in _read_slugs(bamboohr_path):
         companies.append(CompanyConfig(name=slug, bamboohr_token=slug))
     for slug in _read_slugs(workday_path):
@@ -265,6 +276,9 @@ _PRE_GEM_DEFAULTS = frozenset({"greenhouse", "ashby", "lever", "direct"})
 # never trimmed its boards gets both. The same price: with all five on, Oracle cannot
 # be switched off alone.
 _PRE_ORACLE_DEFAULTS = frozenset({"greenhouse", "ashby", "lever", "gem", "direct"})
+# And for Pinpoint (0.36.0), baselined on the six defaults before it; applied last, so
+# an older untrimmed install gains every board added since. Same price as above.
+_PRE_PINPOINT_DEFAULTS = frozenset({"greenhouse", "ashby", "lever", "gem", "direct", "oracle"})
 
 
 def _with_new_defaults(platforms: list[str]) -> list[str]:
@@ -272,6 +286,8 @@ def _with_new_defaults(platforms: list[str]) -> list[str]:
         platforms = [*platforms, "gem"]
     if "oracle" not in platforms and _PRE_ORACLE_DEFAULTS <= set(platforms):
         platforms = [*platforms, "oracle"]
+    if "pinpoint" not in platforms and _PRE_PINPOINT_DEFAULTS <= set(platforms):
+        platforms = [*platforms, "pinpoint"]
     return platforms
 
 
@@ -299,6 +315,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         direct_path=_p("direct", "direct_companies.json"),
         gem_path=_p("gem", "gem_companies.json"),
         oracle_path=_p("oracle", oracle_tenants.FILENAME),
+        pinpoint_path=_p("pinpoint", "pinpoint_companies.json"),
     )
     excluded = {c.strip().casefold() for c in settings.exclude_companies}
     companies = [c for c in companies if c.name.casefold() not in excluded]

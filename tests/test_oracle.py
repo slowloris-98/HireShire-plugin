@@ -253,7 +253,7 @@ def test_an_install_on_the_previous_defaults_gains_oracle(shipped):
 
 def test_an_install_from_before_gem_gains_both(shipped):
     platforms = _load(shipped, ["greenhouse", "ashby", "lever", "direct"]).settings.enabled_platforms
-    assert platforms[-2:] == ["gem", "oracle"]
+    assert platforms[-3:] == ["gem", "oracle", "pinpoint"]  # and every board added since
 
 
 def test_an_install_that_trimmed_the_defaults_keeps_its_choice(shipped):

@@ -4,6 +4,15 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.36.0] — 2026-12-07
+
+### Added
+
+- **Pinpoint job boards.** 134 employers that hire through Pinpoint
+  (`<company>.pinpointhq.com`) are now searched in the default sweep. Existing installs
+  that kept the default boards pick them up automatically; if you trimmed your board
+  list, it is left alone.
+
 ## [0.35.0] — 2026-12-03
 
 ### Added

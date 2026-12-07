@@ -1,4 +1,4 @@
-"""Run every discovery tool in turn: slugs (Greenhouse, Lever, Ashby, Gem), Eightfold, Oracle.
+"""Run every discovery tool in turn: slugs (Greenhouse, Lever, Ashby, Gem, Pinpoint), Eightfold, Oracle.
 
 A maintenance tool, never run by the engine. Each tool keeps its own rules and
 output; this only forwards the flags they share and reports the worst exit code.

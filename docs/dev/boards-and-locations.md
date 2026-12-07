@@ -39,7 +39,7 @@ Consequences already worked out, which should not be re-derived:
   ~6,066 of those requests get a 404. It is paid in a phase that is already I/O-bound
   and rate-limited per board. `docs/SPECS.md`'s default-sweep figure was always the
   unfiltered one, so it needed no correction — it is simply true now.
-- **The Greenhouse, Lever, Ashby and Gem lists grow only through
+- **The Greenhouse, Lever, Ashby, Gem and Pinpoint lists grow only through
   `scripts/discover_slugs.py`, and it only ever adds.** With no skip list every
   shipped slug is a request on every sweep for every user, so a slug is admitted only
   when the board's own API (the scraper's `BASE_URL`) answers with at least one
@@ -81,6 +81,17 @@ Consequences already worked out, which should not be re-derived:
   pre-board baseline. **Oracle Recruiting Cloud is the second such board**:
   `_PRE_ORACLE_DEFAULTS` is the five defaults before it, and the rule runs *after* the
   Gem rule, so an install from before Gem that never trimmed its boards gains both.
+
+- **Pinpoint (`<slug>.pinpointhq.com/postings.json`) is the one board whose slug is the
+  subdomain**, so discovery queries Common Crawl as `*.pinpointhq.com` (`Board.slug_in_host`)
+  and reads the slug off the host. The feed is one unpaged GET with the description
+  inline (no detail fetch), a 404 for an unknown tenant, and **no publication date** —
+  `updated_at` is the scrape time, so the age gate cannot drop an old Pinpoint posting;
+  the `(board_token, job_id)` key is what keeps it from being scored twice. Remote is
+  only in `workplace_type`, so the scraper appends "Remote" to the location name for the
+  gate. Rollout is `_PRE_PINPOINT_DEFAULTS` (the six defaults before it), applied after
+  the Oracle rule. Six crawls gave ~170 candidates and 133 admitted; the crawl misses
+  many tenants, so `--extra pinpoint=<file>` is the way to add known ones.
 
 - **Oracle Recruiting Cloud employers are rows in `config/oracle_companies.json`, grown
   only by `scripts/discover_oracle.py`** (add-only, the sibling of

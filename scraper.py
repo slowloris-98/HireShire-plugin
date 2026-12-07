@@ -27,6 +27,7 @@ from hireshire.http_client import build_client
 from hireshire.scrapers.ashby import AshbyScraper
 from hireshire.scrapers.bamboohr import BambooHRScraper
 from hireshire.scrapers.gem import GemScraper
+from hireshire.scrapers.pinpoint import PinpointScraper
 from hireshire.scrapers.oracle import OracleScraper
 from hireshire.direct.locations import filter_haystack, infer_country
 from hireshire.direct.scope import resolve_scope
@@ -122,13 +123,14 @@ async def main(
     greenhouse_companies = list(config.greenhouse_companies)
     lever_companies = list(config.lever_companies)
     gem_companies = list(config.gem_companies)
+    pinpoint_companies = list(config.pinpoint_companies)
     bamboohr_companies = list(config.bamboohr_companies)
     workday_companies = list(config.workday_companies)
     direct_companies = list(config.direct_companies)
     oracle_companies = list(config.oracle_companies)
 
     if not (greenhouse_companies or lever_companies or ashby_companies or gem_companies
-            or bamboohr_companies or workday_companies or direct_companies or oracle_companies):
+            or bamboohr_companies or workday_companies or direct_companies or oracle_companies or pinpoint_companies):
         if not quiet:
             console.print("[yellow]No companies to scrape. Check `enabled_platforms` in scraper.yaml.[/yellow]")
         return
@@ -164,6 +166,8 @@ async def main(
             sources.append(f"[bold]{len(ashby_companies)}[/bold] via Ashby")
         if gem_companies:
             sources.append(f"[bold]{len(gem_companies)}[/bold] via Gem")
+        if pinpoint_companies:
+            sources.append(f"[bold]{len(pinpoint_companies)}[/bold] via Pinpoint")
         if bamboohr_companies:
             sources.append(f"[bold]{len(bamboohr_companies)}[/bold] via BambooHR")
         if workday_companies:
@@ -191,6 +195,7 @@ async def main(
             lever_scraper = LeverScraper(client, settings.make_limiter("lever"), settings.retry_attempts, cutoff=cutoff)
             ashby_scraper = AshbyScraper(client, settings.make_limiter("ashby"), settings.retry_attempts)
             gem_scraper = GemScraper(client, settings.make_limiter("gem"), settings.retry_attempts)
+            pinpoint_scraper = PinpointScraper(client, settings.make_limiter("pinpoint"), settings.retry_attempts)
             bamboohr_scraper = BambooHRScraper(
                 client, settings.make_limiter("bamboohr"), settings.retry_attempts,
                 detail_concurrency=settings.detail_concurrency, detail_jitter_s=settings.detail_jitter_s,
@@ -217,6 +222,7 @@ async def main(
                 + len(lever_companies)
                 + len(ashby_companies)
                 + len(gem_companies)
+                + len(pinpoint_companies)
                 + len(bamboohr_companies)
                 + len(workday_companies)
                 + len(direct_companies)
@@ -349,6 +355,7 @@ async def main(
                     run_board(lever_companies, lever_scraper, "lever_token", "lever"),
                     run_board(ashby_companies, ashby_scraper, "ashby_token", "ashby"),
                     run_board(gem_companies, gem_scraper, "gem_token", "gem"),
+                    run_board(pinpoint_companies, pinpoint_scraper, "pinpoint_token", "pinpoint"),
                     run_board(bamboohr_companies, bamboohr_scraper, "bamboohr_token", "bamboohr"),
                     run_board(workday_companies, workday_scraper, "workday_token", "workday"),
                     run_board(direct_companies, direct_scraper, "direct_token", "direct"),

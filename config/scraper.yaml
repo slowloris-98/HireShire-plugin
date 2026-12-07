@@ -20,7 +20,7 @@ settings:
   workspace_dir: ""
 
   # Which boards to sweep. Greenhouse + Ashby + Lever + Gem + the direct portals +
-  # Oracle Recruiting Cloud is the default. Adding workday and bamboohr searches many more companies, but both
+  # Oracle Recruiting Cloud + Pinpoint is the default. Adding workday and bamboohr searches many more companies, but both
   # are slow — Workday is POST-based and BambooHR needs two requests per company —
   # so a full sweep takes considerably longer. A disabled board's slug file is
   # never even opened.
@@ -31,6 +31,7 @@ settings:
     - gem
     - direct
     - oracle
+    - pinpoint
 
   # Per-board count of in-flight company workers. Each board's queue is drained by this many
   # long-lived workers; a company waiting its turn sits in an UNTIMED queue (this is what stops
@@ -44,6 +45,7 @@ settings:
     bamboohr: 50
     workday: 20
     direct: 6      # 6 companies (amazon/apple/google/intuit/meta/microsoft) — one worker each
+    pinpoint: 6
     oracle: 6      # one Oracle HCM pod per employer, so the load spreads across hosts
 
   # Per-tenant detail-fetch fan-out (shared by the Workday + BambooHR list->detail boards):
@@ -79,6 +81,7 @@ settings:
     # Big-tech portals with no published limits, hit without an API key — stay polite.
     direct:     { concurrency: 3,   min_interval_s: 0.5 }
     oracle:     { concurrency: 8,   min_interval_s: 0.0 }
+    pinpoint:   { concurrency: 8,   min_interval_s: 0.0 }
 
   # Pages walked per direct career portal. All are sorted newest-first, so this
   # plus max_age_hours bounds the cost.
