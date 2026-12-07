@@ -29,28 +29,33 @@ logger = logging.getLogger(__name__)
 
 FILENAME = "eightfold_tenants.json"
 FIELDS = ("token", "label", "base", "domain")
+# Avature portals ride the same board and the same reader, with one field fewer:
+# `base` is the portal root, which differs per employer and is never guessed.
+AVATURE_FILENAME = "avature_tenants.json"
+AVATURE_FIELDS = ("token", "label", "base")
 
 
-def entries(path: Optional[Path] = None) -> list[dict[str, str]]:
+def entries(path: Optional[Path] = None,
+            fields: tuple[str, ...] = FIELDS) -> list[dict[str, str]]:
     """Every well-formed row, in file order, with each field stripped and
     `token` lowercased. `path` defaults to the shipped file."""
     path = path if path is not None else paths.SHIPPED_CONFIG / FILENAME
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        logger.debug("No Eightfold tenants read from %s: %s", path, exc)
+        logger.debug("No tenants read from %s: %s", path, exc)
         return []
     if not isinstance(raw, list):
-        logger.warning("%s is not a JSON list; no Eightfold tenants loaded", path.name)
+        logger.warning("%s is not a JSON list; no tenants loaded", path.name)
         return []
 
     out: list[dict[str, str]] = []
     seen: set[str] = set()
     for row in raw:
-        if not isinstance(row, dict) or not all(str(row.get(f) or "").strip() for f in FIELDS):
-            logger.warning("Skipping malformed Eightfold tenant row in %s: %r", path.name, row)
+        if not isinstance(row, dict) or not all(str(row.get(f) or "").strip() for f in fields):
+            logger.warning("Skipping malformed tenant row in %s: %r", path.name, row)
             continue
-        entry = {f: str(row[f]).strip() for f in FIELDS}
+        entry = {f: str(row[f]).strip() for f in fields}
         entry["token"] = entry["token"].lower()
         entry["base"] = entry["base"].rstrip("/")
         if entry["token"] in seen:

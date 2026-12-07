@@ -1,0 +1,242 @@
+[
+  {
+    "token": "astellasjapan",
+    "label": "Astellas Pharma Inc.",
+    "base": "https://astellasjapan.avature.net/en_GB/careers"
+  },
+  {
+    "token": "auspost",
+    "label": "Australia Post",
+    "base": "https://jobs.auspost.com.au/en_GB/careers"
+  },
+  {
+    "token": "bloomberg",
+    "label": "Bloomberg Careers",
+    "base": "https://bloomberg.avature.net/careers"
+  },
+  {
+    "token": "broadinstitute",
+    "label": "Broad Institute",
+    "base": "https://broadinstitute.avature.net/en_US/careers"
+  },
+  {
+    "token": "bupaanz",
+    "label": "BUPA ANZ",
+    "base": "https://bupaanz.avature.net/careersau"
+  },
+  {
+    "token": "bupaanz-careersnz",
+    "label": "BUPA ANZ",
+    "base": "https://bupaanz.avature.net/careersnz"
+  },
+  {
+    "token": "cdcn",
+    "label": "CONSUMER DIRECT CARE NETWORK",
+    "base": "https://cdcn.avature.net/careers"
+  },
+  {
+    "token": "cicor",
+    "label": "Company",
+    "base": "https://cicor.avature.net/de_DE/careers"
+  },
+  {
+    "token": "cicor-careersmarketplace",
+    "label": "%Name der Firma%",
+    "base": "https://cicor.avature.net/de_DE/careersmarketplace"
+  },
+  {
+    "token": "ciusss",
+    "label": "Company",
+    "base": "https://ciusss.avature.net/en_CA/examplePathName"
+  },
+  {
+    "token": "cyclecarriage",
+    "label": "Cycle & Carriage",
+    "base": "https://cyclecarriage.avature.net/careers"
+  },
+  {
+    "token": "deloittecm",
+    "label": "Deloitte Central Mediterranean",
+    "base": "https://deloittecm.avature.net/en_US/careers"
+  },
+  {
+    "token": "dfiretailgroup",
+    "label": "DFI Retail Group",
+    "base": "https://dfiretailgroup.avature.net/en_US/careers"
+  },
+  {
+    "token": "dfiretailgroup-careersikea",
+    "label": "DFI Retail Group",
+    "base": "https://dfiretailgroup.avature.net/en_US/careersikea"
+  },
+  {
+    "token": "dhcareers",
+    "label": "Dubai Holding",
+    "base": "https://careers.jumeirah.com/en_US/jumeirahmarketplace"
+  },
+  {
+    "token": "dhcareers-newcareersmarketplace",
+    "label": "Dubai Holding",
+    "base": "https://careers.dubaiholding.com/en_US/newcareersmarketplace"
+  },
+  {
+    "token": "fmlogistic",
+    "label": "FM Logistic",
+    "base": "https://fmlogistic.avature.net/en_US/careers"
+  },
+  {
+    "token": "fortrex",
+    "label": "Fortrex",
+    "base": "https://fortrex.avature.net/en_US/careersmarketplace"
+  },
+  {
+    "token": "forvis",
+    "label": "Forvis Mazars",
+    "base": "https://forvis.avature.net/experiencedcareers"
+  },
+  {
+    "token": "forvis-campuscareers",
+    "label": "Forvis Mazars",
+    "base": "https://forvis.avature.net/campuscareers"
+  },
+  {
+    "token": "insperity",
+    "label": "Insperity",
+    "base": "https://insperity.avature.net/en_US/careers"
+  },
+  {
+    "token": "intercaretherapy",
+    "label": "Intercare",
+    "base": "https://intercaretherapy.avature.net/en_US/careers"
+  },
+  {
+    "token": "jrg",
+    "label": "JRG",
+    "base": "https://jrg.avature.net/en_US/careers"
+  },
+  {
+    "token": "justicejobs",
+    "label": "Ministry of Justice",
+    "base": "https://jobs.justice.gov.uk/careers"
+  },
+  {
+    "token": "lenovo",
+    "label": "Lenovo",
+    "base": "https://jobs.lenovo.com/en_US/careers"
+  },
+  {
+    "token": "mantech",
+    "label": "MANTECH",
+    "base": "https://careers.mantech.com/en_US/careers"
+  },
+  {
+    "token": "mercadona",
+    "label": "B\u00fasqueda de ofertas - Mercadona",
+    "base": "https://mercadona.avature.net/es_ES/Careers"
+  },
+  {
+    "token": "missionpethealth",
+    "label": "Mission Pet Health",
+    "base": "https://missionpethealth.avature.net/careersmarketplace"
+  },
+  {
+    "token": "nva",
+    "label": "NVA",
+    "base": "https://careers.nva.com/careers"
+  },
+  {
+    "token": "onecall",
+    "label": "One Call",
+    "base": "https://onecall.avature.net/careers"
+  },
+  {
+    "token": "primero",
+    "label": "Primero",
+    "base": "https://primero.avature.net/en_GB/careers"
+  },
+  {
+    "token": "radpartners",
+    "label": "Radiology Partners",
+    "base": "https://careers.radpartners.com/careersmarketplace"
+  },
+  {
+    "token": "recruitlink",
+    "label": "Wong & Partners",
+    "base": "https://recruitlink.avature.net/opportunitiesWong"
+  },
+  {
+    "token": "recruitlink-opportunitiesqt",
+    "label": "Quisumbing Torres",
+    "base": "https://recruitlink.avature.net/opportunitiesQT"
+  },
+  {
+    "token": "regis",
+    "label": "Regis",
+    "base": "https://regis.avature.net/en_US/careers"
+  },
+  {
+    "token": "resourcebank",
+    "label": "World Duty Free",
+    "base": "https://resourcebank.avature.net/worlddutyfreejobs"
+  },
+  {
+    "token": "synopsys",
+    "label": "Synopsys",
+    "base": "https://synopsys.avature.net/careers"
+  },
+  {
+    "token": "tescoinsuranceandmoneyservices",
+    "label": "Tesco Bank",
+    "base": "https://tescoinsuranceandmoneyservices.avature.net/careers"
+  },
+  {
+    "token": "tmf",
+    "label": "TMF",
+    "base": "https://tmf.avature.net/careersmarketplace"
+  },
+  {
+    "token": "tql",
+    "label": "TQL",
+    "base": "https://careers.tql.com/en_US/TQLexternalcareers"
+  },
+  {
+    "token": "transcom",
+    "label": "Transcom",
+    "base": "https://apply.careers.transcom.com/en_US/careers"
+  },
+  {
+    "token": "uclahealth",
+    "label": "UCLA Health",
+    "base": "https://uclahealth.avature.net/careers"
+  },
+  {
+    "token": "unifi",
+    "label": "Unifi",
+    "base": "https://careers.unifiservice.com/careers"
+  },
+  {
+    "token": "unifi-irecareersmarketplace",
+    "label": "Unifi",
+    "base": "https://eucareers.unifiservice.com/irecareersmarketplace"
+  },
+  {
+    "token": "unifi-ukcareersmarketplace",
+    "label": "Unifi",
+    "base": "https://ukcareers.unifiservice.com/ukcareersmarketplace"
+  },
+  {
+    "token": "vanoord",
+    "label": "Van Oord",
+    "base": "https://vanoord.avature.net/en_US/careersmarketplace"
+  },
+  {
+    "token": "xerox",
+    "label": "Xerox",
+    "base": "https://xerox.avature.net/en_US/careers"
+  },
+  {
+    "token": "zungfu",
+    "label": "\u4ec1\u5b5a\u4eba\u624d\u62db\u52df",
+    "base": "https://zungfu.avature.net/zh_HK/careers"
+  }
+]

@@ -39,7 +39,7 @@ Consequences already worked out, which should not be re-derived:
   ~6,066 of those requests get a 404. It is paid in a phase that is already I/O-bound
   and rate-limited per board. `docs/SPECS.md`'s default-sweep figure was always the
   unfiltered one, so it needed no correction — it is simply true now.
-- **The Greenhouse, Lever, Ashby and Gem lists grow only through
+- **The Greenhouse, Lever, Ashby, Gem and Pinpoint lists grow only through
   `scripts/discover_slugs.py`, and it only ever adds.** With no skip list every
   shipped slug is a request on every sweep for every user, so a slug is admitted only
   when the board's own API (the scraper's `BASE_URL`) answers with at least one
@@ -81,6 +81,17 @@ Consequences already worked out, which should not be re-derived:
   pre-board baseline. **Oracle Recruiting Cloud is the second such board**:
   `_PRE_ORACLE_DEFAULTS` is the five defaults before it, and the rule runs *after* the
   Gem rule, so an install from before Gem that never trimmed its boards gains both.
+
+- **Pinpoint (`<slug>.pinpointhq.com/postings.json`) is the one board whose slug is the
+  subdomain**, so discovery queries Common Crawl as `*.pinpointhq.com` (`Board.slug_in_host`)
+  and reads the slug off the host. The feed is one unpaged GET with the description
+  inline (no detail fetch), a 404 for an unknown tenant, and **no publication date** —
+  `updated_at` is the scrape time, so the age gate cannot drop an old Pinpoint posting;
+  the `(board_token, job_id)` key is what keeps it from being scored twice. Remote is
+  only in `workplace_type`, so the scraper appends "Remote" to the location name for the
+  gate. Rollout is `_PRE_PINPOINT_DEFAULTS` (the six defaults before it), applied after
+  the Oracle rule. Six crawls gave ~170 candidates and 133 admitted; the crawl misses
+  many tenants, so `--extra pinpoint=<file>` is the way to add known ones.
 
 - **Oracle Recruiting Cloud employers are rows in `config/oracle_companies.json`, grown
   only by `scripts/discover_oracle.py`** (add-only, the sibling of
@@ -217,6 +228,31 @@ Consequences already worked out, which should not be re-derived:
       426 jobs on the older `/api/apply/v2/jobs`, a different shape the walk does not
       read; such tenants stay `unverified`, as do BNY and American Express, which have
       moved off `eightfold.ai` (404) to vanity domains `--extra` can add.
+  - **Avature employers are rows in `config/avature_tenants.json`**, read by
+    `handlers/avature.py` through the same `direct/tenants.py` reader (`AVATURE_FIELDS`),
+    and grown only by the add-only `scripts/discover_avature.py`. Five things were
+    measured on live portals:
+    - **There is no list API.** `SearchJobs/feed/` is RSS capped at 20 items and ignores
+      `jobOffset`, so the walk reads the HTML `SearchJobs/?jobOffset=N` pages. Page size
+      is fixed per portal (6 on TQL, 12 on Bloomberg) and `jobRecordsPerPage` is ignored;
+      the walk advances by what each page returned and stops on an empty or repeated page.
+    - **The portal root is per employer and never guessed** — `/careers`,
+      `/en_US/TQLexternalcareers`, `/careersmarketplace`. Discovery reads it off crawled
+      `SearchJobs`/`JobDetail`/`ApplicationForm` URLs and stores the root it redirects
+      to (`tql.avature.net` → `careers.tql.com`). Locale variants (`/en_CA/x`, `/fr_CA/x`)
+      are one portal; `internal*`, sandbox and UAT hosts are rejected before the check.
+    - **No posting date anywhere**, list or detail, so `updated_at` is the scrape time
+      like Pinpoint, and the cap is `direct_max_pages`, not a cutoff. List order is the
+      portal's own and not always by date.
+    - **No scope column**: a portal has no country search parameter shared across
+      employers, so the location gate filters afterwards.
+    - **The list has no description**; `fetch_detail` reads the largest
+      `.article--details` block, ≥300 characters or `detail_fetch_failed`.
+
+    The token is the `avature.net` subdomain, which names the employer better than a
+    vanity host; a second portal of one employer gets its path appended, a clash with
+    another board's slug gets `-avature`. Not excluded from the applier — chosen, to see
+    how Avature's guest forms fare.
   - **Rivian** is a Jibe board (`/api/jobs`, 100 a page, description in the list) with
     **no scope column**: its `country=` answers an unknown value with 0 jobs and a 200,
     and the facet exists only where Rivian has openings. The board is ~1,000 jobs, so it

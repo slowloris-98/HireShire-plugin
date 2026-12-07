@@ -24,6 +24,7 @@ import discover_slugs as ds  # noqa: E402
 
 GH, LEVER, ASHBY = ds.BOARDS["greenhouse"], ds.BOARDS["lever"], ds.BOARDS["ashby"]
 GEM = ds.BOARDS["gem"]
+PINPOINT = ds.BOARDS["pinpoint"]
 
 # The real retry policy backs off for seconds; this one gives up at once.
 FAST_RETRY = retry(
@@ -91,6 +92,19 @@ def test_a_gem_slug_is_the_first_path_segment():
     assert ds.slugs_from_cdx(GEM, lines) == {"cip", "bohler-", "the-boring-company"}
 
 
+def test_a_pinpoint_slug_is_the_subdomain():
+    lines = _cdx(
+        "https://zincwork.pinpointhq.com/en/postings/b61dc093-819a-4d21-a2d6-f306f7294e4d",
+        "https://Carto.pinpointhq.com/",
+        "https://a.b.pinpointhq.com/",          # not a single label
+        "https://pinpointhq.com/pricing",       # the apex is no tenant
+        "https://jobs.gem.com/zincwork",
+    )
+    assert ds.slugs_from_cdx(PINPOINT, lines) == {"zincwork", "carto"}
+    assert PINPOINT.cdx_patterns() == ["*.pinpointhq.com"]
+    assert GEM.cdx_patterns() == ["jobs.gem.com/*"]
+
+
 def test_gem_sandbox_and_test_boards_are_rejected_and_real_ones_are_not():
     # Each of these was admitted by the posting gate on a real crawl: they carry
     # fake postings (`oats-testing` had 133).
@@ -145,12 +159,14 @@ def test_a_board_with_postings_is_admitted_on_every_response_shape():
     assert _check(GH, lambda r: httpx.Response(200, json={"jobs": [{}, {}], "meta": {}})) == ("admitted", 2)
     assert _check(ASHBY, lambda r: httpx.Response(200, json={"jobs": [{}]})) == ("admitted", 1)
     assert _check(LEVER, lambda r: httpx.Response(200, json=[{}])) == ("admitted", 1)
+    assert _check(PINPOINT, lambda r: httpx.Response(200, json={"data": [{}]})) == ("admitted", 1)
     assert _check(GEM, lambda r: httpx.Response(200, json=[{}, {}, {}])) == ("admitted", 3)
 
 
 def test_a_live_board_with_no_postings_is_not_admitted():
     assert _check(GH, lambda r: httpx.Response(200, json={"jobs": []}))[0] == "empty"
     assert _check(LEVER, lambda r: httpx.Response(200, json=[]))[0] == "empty"
+    assert _check(PINPOINT, lambda r: httpx.Response(200, json={"data": []}))[0] == "empty"
 
 
 def test_a_404_is_not_found_and_a_persistent_503_is_unverified():

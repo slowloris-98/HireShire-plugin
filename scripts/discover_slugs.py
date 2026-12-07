@@ -1,4 +1,4 @@
-"""Add new Greenhouse, Lever, Ashby and Gem slugs to the shipped lists, from Common Crawl.
+"""Add new Greenhouse, Lever, Ashby, Gem and Pinpoint slugs to the shipped lists, from Common Crawl.
 
 A maintenance tool, never run by the engine. The `config/*_companies.json` lists
 only grow when someone runs this before a release; users receive the result with
@@ -12,6 +12,8 @@ reached: good for Ashby and Greenhouse, nearly nothing for Lever, whose host the
 crawler barely visits. `--extra` checks slugs from any other list (the aggregator's,
 say) through the same gate, and is Lever's main source. Gem (jobs.gem.com) publishes
 no sitemap, so the crawl is its only source too; three crawls gave ~1,070 candidates.
+Pinpoint is the one board whose slug is the *subdomain* (`zincwork.pinpointhq.com`),
+so it is queried as `*.pinpointhq.com` and the slug is read off the host.
 
 Two rules, both forced by there being no skip list (see `scraper.py`): every
 shipped slug is requested on every sweep by every user, and a 404 is a deferral,
@@ -61,7 +63,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from hireshire import paths  # noqa: E402
 from hireshire.http_client import build_client, make_retry_decorator  # noqa: E402
-from hireshire.scrapers import ashby, gem, greenhouse, lever  # noqa: E402
+from hireshire.scrapers import ashby, gem, greenhouse, lever, pinpoint  # noqa: E402
 
 INDEX = "https://index.commoncrawl.org"
 DEFAULT_CACHE = Path(__file__).resolve().parent.parent / "analysis" / "cache" / "commoncrawl"
@@ -87,6 +89,12 @@ class Board:
     check_url: Callable[[str], str]
     # A candidate this answers True for is never checked or admitted.
     reject: Callable[[str], bool] = lambda slug: False
+    # True when the slug is the subdomain of `hosts[i]` rather than the first path
+    # segment on it (Pinpoint).
+    slug_in_host: bool = False
+
+    def cdx_patterns(self) -> list[str]:
+        return [f"*.{h}" if self.slug_in_host else f"{h}/*" for h in self.hosts]
 
 
 # Gem's customers' sandbox, test and demo boards, read off a real crawl:
@@ -127,6 +135,13 @@ BOARDS: dict[str, Board] = {
         gem.board_url,
         reject=_gem_reject,
     ),
+    # `www` and `careers` are Pinpoint's own sites; both 404 on the live check.
+    "pinpoint": Board(
+        "pinpoint", "pinpoint_companies.json",
+        ("pinpointhq.com",),
+        pinpoint.board_url,
+        slug_in_host=True,
+    ),
 }
 
 
@@ -140,7 +155,14 @@ def normalise(raw: str) -> str | None:
 
 def slug_from_url(board: Board, url: str) -> str | None:
     parts = urlsplit(url if "://" in url else f"https://{url}")
-    if (parts.hostname or "").lower() not in board.hosts:
+    host = (parts.hostname or "").lower()
+    if board.slug_in_host:
+        for suffix in board.hosts:
+            label = host.removesuffix(f".{suffix}")
+            if label != host and "." not in label:
+                return normalise(label)
+        return None
+    if host not in board.hosts:
         return None
     segments = [s for s in parts.path.split("/") if s]
     if not segments:
@@ -289,7 +311,8 @@ async def check(client: httpx.AsyncClient, board: Board, slug: str, retry) -> tu
         data = response.json()
     except ValueError:
         return "unverified", 0
-    postings = data if isinstance(data, list) else (data.get("jobs") or [])
+    # Greenhouse wraps its list in `jobs`, Pinpoint in `data`; the others are bare.
+    postings = data if isinstance(data, list) else (data.get("jobs") or data.get("data") or [])
     return ("admitted", len(postings)) if postings else ("empty", 0)
 
 
@@ -358,8 +381,8 @@ async def run(args: argparse.Namespace) -> int:
             print(f"Crawls: {', '.join(crawls)}")
             for board in boards:
                 for crawl in crawls:
-                    for host in board.hosts:
-                        lines = await cdx_lines(client, crawl, f"{host}/*", cache, cdx_retry, failed)
+                    for pattern in board.cdx_patterns():
+                        lines = await cdx_lines(client, crawl, pattern, cache, cdx_retry, failed)
                         candidates[board.name] |= slugs_from_cdx(board, lines)
     for board in boards:
         for file in extra.get(board.name, []):
