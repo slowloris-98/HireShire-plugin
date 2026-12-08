@@ -3,7 +3,11 @@
     - When writting cover letters / answers take a look at current date and the dates in the resume, 
     so that the answer says if finished masters already or still pursuing instead of assuming
 2. Humanization of the application answers, remove hyphens, semi colans, etc.
+
 3. Rollup for db, logs and daily/hourly dashboard balooning. DB can remain the source of truth.
+
+
+
 4. Add a new phase, linkedin reach out - contact and message composed. User can apply and then reach out.
 
 smart applier:
