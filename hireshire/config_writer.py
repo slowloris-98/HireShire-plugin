@@ -175,6 +175,18 @@ PHASE_SPECS: dict[str, PhaseSpec] = {
                 ("settings", "skip_llm"), "bool",
                 "Skip LLM scoring; shortlist everything that passes the title gate.",
             ),
+            "tune_resume": FieldSpec(
+                ("settings", "tune_resume"), "bool",
+                "Tailor a resume PDF from the master file for each shortlisted job.",
+            ),
+            "master_path": FieldSpec(
+                ("settings", "master_path"), "str", "Path to the master resume (JSON).",
+                normalise=_clean_path_value,
+            ),
+            "tune_max_projects": FieldSpec(
+                ("settings", "tune_max_projects"), "int",
+                "Most projects a tailored resume lists (1-6).",
+            ),
             "include_keywords": FieldSpec(
                 ("title_filter", "include_keywords"), "str_list",
                 "Title must contain at least one of these.",

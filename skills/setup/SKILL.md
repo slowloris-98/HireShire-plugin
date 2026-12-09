@@ -830,6 +830,46 @@ Four things that trip people up:
     forms without submitting; that gate is gone, so `enable_applier: true` means
     applications go out from the very first sweep.
 
+12. **Tailored resumes?** → `matcher.tune_resume`. Skip this question entirely when
+    `skip_llm` is true or the provider is not `claude_code` or `codex`, and write
+    `{"tune_resume": false}`. Otherwise offer it, default **no**:
+
+    > For each job that makes the shortlist, HireShire can build a one-page resume
+    > that leads with your most relevant experience and projects. It only picks from
+    > your own bullet points, word for word; it never writes new ones. If auto-apply
+    > is on, that resume is the one uploaded. You can give it a longer "master" file
+    > with everything you have done, including projects your resume leaves out.
+
+    If they say no, write `{"tune_resume": false}` and move on. If yes, ask for the
+    master file's path (any PDF, DOCX or Markdown) or use the resume they already
+    gave. Read it, then **write** `<workspace>/resume/master.json` with the Write tool,
+    using this exact shape:
+
+    ```json
+    {"name": "...", "contact": [{"text": "City, ST"}, {"text": "me@x.com", "url": "mailto:me@x.com"}],
+     "summary": "...",
+     "entries": [{"id": "acme", "kind": "work", "title": "...", "org": "...", "location": "...",
+                  "dates": "Nov 2020 – Jul 2024", "tech": "", "link": "",
+                  "bullets": [{"id": "acme-1", "text": "..."}]},
+                 {"id": "proj", "kind": "project", "title": "...", "tech": "Python, AWS",
+                  "dates": "...", "link": "https://github.com/...", "bullets": [...]}],
+     "skills": [{"label": "Languages", "items": ["Python", "SQL"]}],
+     "education": [{"degree": "...", "school": "...", "location": "...", "dates": "May 2020"}]}
+    ```
+
+    Copy every bullet's text **exactly as written**, character for character, and
+    wrap only the phrases the document itself shows in bold in `**...**`. Never
+    reword, merge, split or add a bullet. Ids are short, unique and lowercase. Then
+    tell them, in plain words, how many jobs and projects you found and list their
+    titles (never show the JSON), and run:
+
+    ```
+    sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py install-master "<workspace>/resume/master.json"
+    ```
+
+    It checks the file and turns tuning on. If it prints an error, fix the file and
+    run it again. Tailored PDFs land in `<workspace>/resume/tailored/`.
+
 ## Step 3 — warm the models
 
 Do this before declaring setup finished, so the download happens while the user

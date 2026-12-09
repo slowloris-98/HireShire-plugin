@@ -90,6 +90,7 @@ _SUBCOMMANDS = {
     "scripts/setup_cli.py": frozenset({
         "install-config", "init-workspace", "find-resumes", "install-resume",
         "resume-text", "get", "field-docs", "set", "write-profile", "warm-models",
+        "install-master",
         "codex-check",
     }),
     # `compact` is here for the same reason the other three are: it is the only

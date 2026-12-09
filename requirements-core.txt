@@ -22,6 +22,7 @@ lxml>=5.2                    # bs4's parser — named explicitly at every call s
 rich>=13.7
 python-dotenv>=1.0
 pdfplumber>=0.11             # resume PDF -> text
+fpdf2>=2.7                   # tailored resume PDFs (hireshire/tuner/render.py)
 ruamel.yaml>=0.18            # comment-preserving YAML writes for /hireshire:setup
 sentence-transformers>=5.0   # funnel bi-encoder + the single cross-encoder reranker
 # The Ettin rerankers are ModernBERT-architecture, which transformers only gained

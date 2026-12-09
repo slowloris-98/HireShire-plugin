@@ -630,7 +630,15 @@ async def run_apply_worker(
         # browser can still hold a file, and tidying up is never worth a job.
         try:
             try:
-                outcome = await apply_one(job, settings, dirs, resume_text, session)
+                # The resume tuner's PDF for this job, when it made one; same out_dir.
+                tailored = Path(job.get("resume_pdf") or "")
+                job_dirs = dirs
+                if job.get("resume_pdf") and tailored.is_file():
+                    try:
+                        job_dirs = session_dirs(tailored, run_dir)
+                    except OSError as exc:
+                        logger.warning("Tailored resume unusable, using the original: %s", exc)
+                outcome = await apply_one(job, settings, job_dirs, resume_text, session)
             except ApplyLaunchError as exc:
                 stats["deferred"] += 1
                 state["consecutive"] += 1

@@ -75,6 +75,7 @@ CODEX_DIR = DATA / "codex"
 # the results root; `run_dir_for` is what keeps addressing them.
 RUN_RESULTS_DIRNAME = "hireshire_run_results"
 RESUME_SUBDIR = Path("resume") / "original"
+TAILORED_SUBDIR = Path("resume") / "tailored"  # the resume tuner's PDFs
 # Inside one run's folder, beside its CSV, JSON and dashboard: the applier's
 # screenshots and the browser server's scratch. See `applier/worker.session_dirs`.
 APPLIED_DIRNAME = "applied"
@@ -147,6 +148,12 @@ def results_root() -> Path:
     """Where per-run result directories are created."""
     ws = workspace_dir()
     return (ws / RUN_RESULTS_DIRNAME) if ws else RESULTS_DIR
+
+
+def tailored_dir() -> Path:
+    """Where the resume tuner writes its PDFs: the workspace, else DATA."""
+    ws = workspace_dir()
+    return (ws / TAILORED_SUBDIR) if ws else DATA / "tailored"
 
 
 def run_dir_for(stamp: str, root: Path | None = None) -> Path:

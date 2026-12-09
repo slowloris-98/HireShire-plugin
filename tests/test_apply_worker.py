@@ -1638,3 +1638,17 @@ def test_a_scratch_dir_that_cannot_be_deleted_is_reported(
     assert _statuses(db) == {"j1": "submitted"}, "the outcome is still recorded"
     assert stats["submitted"] == 1
     assert "scratch folder" in caplog.text and "browser" in caplog.text
+
+
+def test_a_tailored_resume_is_uploaded_instead_of_the_original(tmp_path, launcher):
+    """The resume tuner's PDF rides on the record as `resume_pdf`; the next job,
+    which has none, goes back to the original."""
+    calls, _, _ = launcher
+    tailored = tmp_path / "tailored" / "acme_Account-Manager_j1.pdf"
+    tailored.parent.mkdir()
+    tailored.write_bytes(b"%PDF-1.4 tailored")
+    _run(tmp_path, [dict(_job("j1"), resume_pdf=str(tailored)), _job("j2")])
+
+    first, second = (Path(_inputs(c)["resume_path"]) for c in calls)
+    assert first.name == tailored.name and first.read_bytes() == b"%PDF-1.4 tailored"
+    assert second.name == "resume.pdf"

@@ -34,7 +34,7 @@ from hireshire.funnel.funnel import Funnel
 from hireshire.funnel.rerank import RERANK_STAGE, Reranker
 from hireshire.matcher.config import load_matcher_config
 from hireshire.matcher.loader import load_jobs
-from hireshire.matcher.resume import extract_resume_text
+from hireshire.matcher.resume import load_candidate_text
 from hireshire.matcher.scorer import (
     SCORING_ERROR_SKIP_REASONS,
     JobScorer,
@@ -575,7 +575,7 @@ async def main(
             raise FileNotFoundError(
                 "No resume configured. Run /hireshire:setup to point HireShire at your resume PDF."
             )
-        resume_text = extract_resume_text(paths.resolve_data(settings.resume_path))
+        resume_text = load_candidate_text(settings)
         if not quiet:
             console.print(f"Resume loaded: [green]{settings.resume_path}[/green] ({len(resume_text)} chars)")
     except (FileNotFoundError, ValueError) as exc:

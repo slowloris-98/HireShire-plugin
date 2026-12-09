@@ -695,13 +695,16 @@ class ClaudeCodeBackend:
     `--bare` to the argv below to "modernise" it; it would break scoring today.
     """
 
-    def __init__(self, settings: MatcherSettings, sem: asyncio.Semaphore) -> None:
+    def __init__(self, settings: MatcherSettings, sem: asyncio.Semaphore,
+                 schema: type[BaseModel] = ScoringSchema) -> None:
         if not shutil.which("claude"):
             raise EnvironmentError("claude CLI not found on PATH. Install Claude Code.")
         self._settings = settings
         self._sem = sem
         self._timeout = settings.claude_cli_timeout_s
-        self._schema = json.dumps(ScoringSchema.model_json_schema())
+        # The resume tuner reuses this backend with its own answer schema.
+        self._model_cls = schema
+        self._schema = json.dumps(schema.model_json_schema())
         self.usage = UsageTally()
 
     @staticmethod
@@ -817,10 +820,9 @@ class ClaudeCodeBackend:
                 await asyncio.sleep(self._settings.request_interval_s)
         return stdout
 
-    @staticmethod
-    def _payload(envelope) -> ScoringSchema:
+    def _payload(self, envelope) -> BaseModel:
         # Shared with the apply worker, which reads its outcome the same way.
-        return ScoringSchema.model_validate(claude_cli.unwrap_envelope(envelope))
+        return self._model_cls.model_validate(claude_cli.unwrap_envelope(envelope))
 
 
 # ---------------------------------------------------------------------------
@@ -848,7 +850,8 @@ class CodexBackend:
     write anything.
     """
 
-    def __init__(self, settings: MatcherSettings, sem: asyncio.Semaphore) -> None:
+    def __init__(self, settings: MatcherSettings, sem: asyncio.Semaphore,
+                 schema: type[BaseModel] = ScoringSchema) -> None:
         self._exe = shutil.which("codex")
         if not self._exe:
             raise EnvironmentError(
@@ -863,9 +866,12 @@ class CodexBackend:
         self._sem = sem
         self._timeout = settings.claude_cli_timeout_s
         paths.CODEX_DIR.mkdir(parents=True, exist_ok=True)
-        self._schema_path = paths.CODEX_DIR / "scoring_schema.json"
+        # One file per schema: the resume tuner shares this backend with its own.
+        self._model_cls = schema
+        name = "scoring_schema" if schema is ScoringSchema else schema.__name__.lower()
+        self._schema_path = paths.CODEX_DIR / f"{name}.json"
         self._schema_path.write_text(
-            json.dumps(codex_cli.strict_schema(ScoringSchema.model_json_schema())),
+            json.dumps(codex_cli.strict_schema(schema.model_json_schema())),
             encoding="utf-8",
         )
         known = codex_cli.available_features()
@@ -953,7 +959,7 @@ class CodexBackend:
             payload = json.loads(answer)
         except json.JSONDecodeError as exc:
             raise RuntimeError(f"codex CLI answer was not JSON: {answer[:300]}") from exc
-        return ScoringSchema.model_validate(payload)
+        return self._model_cls.model_validate(payload)
 
     async def _invoke(self, prompt: str, system_prompt: str) -> bytes:
         """One `codex exec` run. Returns its stdout; raises on a non-zero exit."""

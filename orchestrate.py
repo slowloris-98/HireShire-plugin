@@ -97,6 +97,8 @@ async def _collect_results(in_q: asyncio.Queue, out_q: asyncio.Queue) -> None:
             # CSV with their own links.
             "cluster_size": match_result.cluster_size,
             "found_at": datetime.now(timezone.utc).isoformat(),
+            # For the resume tuner, which pops it; never persisted.
+            "description": job.content_text or "",
         })
     await out_q.put(None)
 
@@ -162,6 +164,7 @@ async def _track_results(
             record = await q.get()
             if record is None:
                 break
+            record.pop("description", None)  # only the resume tuner reads it
             await asyncio.to_thread(db.record_pipeline_result, run_id, record)
             logger.info("Tracked result: %s — %s", record["company"], record["title"])
             if apply_q is not None:
@@ -578,8 +581,17 @@ async def run_pipeline(
                     stages = [
                         scraper.main(out_queue=q1, quiet=True, run_id=run_id, on_company_start=on_company_start),
                         matcher.main(in_queue=q1, out_queue=q2, quiet=True, run_id=run_id, skip_llm=skip_llm, on_job_score=on_job_score),
-                        _collect_results(q2, q3),
                     ]
+                    # Resume tuning sits between collecting and tracking, so the
+                    # applier and the tracked record both see `resume_pdf`.
+                    from hireshire.tuner import run_tuner, tuner_settings
+
+                    tune = None if skip_llm else tuner_settings()
+                    if tune is None:
+                        stages.append(_collect_results(q2, q3))
+                    else:
+                        q_tune: asyncio.Queue = asyncio.Queue()
+                        stages += [_collect_results(q2, q_tune), run_tuner(q_tune, q3, tune)]
 
                     # Applying streams too: each shortlisted job reaches the worker the
                     # moment it is tracked, so an application can go out while the

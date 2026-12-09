@@ -16,6 +16,7 @@ setup asks are the *only* thing the user has to answer.
     python scripts/setup_cli.py install-resume "/home/me/cv.pdf" "/home/me/job-search"
     python scripts/setup_cli.py set matcher --json '{"threshold": 75}'
     python scripts/setup_cli.py write-profile --text "Senior account manager ..."
+    python scripts/setup_cli.py install-master "/home/me/job-search/resume/master.json"
     python scripts/setup_cli.py warm-models
     python scripts/setup_cli.py codex-check
 
@@ -55,6 +56,7 @@ SUBCOMMANDS = (
     "field-docs",
     "set",
     "write-profile",
+    "install-master",
     "warm-models",
     "codex-check",
 )
@@ -113,6 +115,20 @@ def cmd_install_resume(args: argparse.Namespace) -> int:
     # matcher.resume_path and applier.resume_path, not the path they typed.
     dest = workspace.install_resume(args.src, args.workspace)
     _print_path(dest)
+    return 0
+
+
+def cmd_install_master(args: argparse.Namespace) -> int:
+    """Validate the master resume setup wrote, then point the matcher at it and turn
+    tuning on. A schema error exits non-zero with the reason, before anything is set."""
+    from hireshire.tuner.master import load_master
+
+    src = Path(args.path).expanduser().resolve()
+    master = load_master(src)
+    config_writer.write_config("matcher", {"master_path": src.as_posix(), "tune_resume": True})
+    _print_path(src)
+    print(f"{len(master.entries)} entries, "
+          f"{sum(len(e.bullets) for e in master.entries)} bullets; resume tuning is on")
     return 0
 
 
@@ -248,6 +264,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("phase")
     p.add_argument("--json", required=True, help='Flat keys, e.g. \'{"threshold": 75}\'')
 
+    p = sub.add_parser("install-master", help="Validate the master resume and enable tuning")
+    p.add_argument("path")
+
     p = sub.add_parser("write-profile", help="Write the search profile into DATA")
     p.add_argument("--text", required=True)
 
@@ -267,6 +286,7 @@ HANDLERS = {
     "field-docs": cmd_field_docs,
     "set": cmd_set,
     "write-profile": cmd_write_profile,
+    "install-master": cmd_install_master,
     "warm-models": cmd_warm_models,
     "codex-check": cmd_codex_check,
 }

@@ -32,6 +32,13 @@ settings:
   resume_path: ""
   search_profile_path: profile.md
 
+  # Resume tuning, set by /hireshire:setup. With it on, the judge reads the master
+  # file instead of the resume PDF, and every shortlisted job gets a PDF built from
+  # master entries and bullets copied verbatim (workspace/resume/tailored/).
+  tune_resume: false
+  master_path: ""
+  tune_max_projects: 3
+
 # Title keywords, generated from your resume by /hireshire:setup.
 # Shipped empty on purpose: inheriting someone else's keywords would quietly
 # restrict your search to their field.
