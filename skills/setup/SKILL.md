@@ -831,8 +831,8 @@ Four things that trip people up:
     applications go out from the very first sweep.
 
 12. **Tailored resumes?** → `matcher.tune_resume`. Skip this question entirely when
-    `skip_llm` is true or the provider is not `claude_code` or `codex`, and write
-    `{"tune_resume": false}`. Otherwise offer it, default **no**:
+    `skip_llm` is true, and write `{"tune_resume": false}`. Otherwise offer it,
+    default **no**:
 
     > For each job that makes the shortlist, HireShire can build a one-page resume
     > that leads with your most relevant experience and projects. It only picks from
@@ -869,6 +869,21 @@ Four things that trip people up:
 
     It checks the file and turns tuning on. If it prints an error, fix the file and
     run it again. Tailored PDFs land in `<workspace>/resume/tailored/`.
+
+    Then ask which AI builds the tailored resumes, and write **both** keys in every
+    branch:
+
+    - **Same as scoring** (default; offer it only when `matcher.provider` is
+      `claude_code` or `codex`) → `{"tune_provider": "", "tune_model": ""}`.
+    - **Their Claude subscription** → `{"tune_provider": "claude_code", "tune_model":
+      "sonnet"}`, or `"haiku"` if they want it cheaper.
+    - **Their ChatGPT plan (Codex)** → run `codex-check` exactly as in step 10, and if
+      it is installed and logged in, pin one of its `models`: `{"tune_provider":
+      "codex", "tune_model": "<model>"}`. If not, offer the other options instead.
+
+    ```
+    sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py set matcher --json '{"tune_provider": "<provider>", "tune_model": "<model>"}'
+    ```
 
 ## Step 3 — warm the models
 

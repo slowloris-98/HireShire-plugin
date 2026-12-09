@@ -38,6 +38,8 @@ settings:
   tune_resume: false
   master_path: ""
   tune_max_projects: 3
+  tune_provider: ""     # claude_code or codex; empty = same as provider above
+  tune_model: ""        # empty = same as model above
 
 # Title keywords, generated from your resume by /hireshire:setup.
 # Shipped empty on purpose: inheriting someone else's keywords would quietly
