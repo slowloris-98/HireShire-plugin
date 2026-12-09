@@ -33,9 +33,11 @@ class PickedEntry(BaseModel):
 
 
 class Selection(BaseModel):
+    # Field order is answer order: focus and skills are decided before any pick.
+    job_focus: str
+    job_skills: list[str]
     work: list[PickedEntry]
     projects: list[PickedEntry]
-    job_skills: list[str]
     skills_rows: list[SkillRow]
 
 
@@ -44,16 +46,20 @@ You tailor a resume to one job posting by SELECTING from the candidate's master 
 resume. You never write, rephrase or invent experience.
 
 Return:
+- job_focus: 2-3 sentences on what the hiring manager really needs: the core \
+problem this hire solves, the seniority, and the must-have skills. Make every pick \
+below serve it.
+- job_skills: the concrete skills, tools, languages, frameworks and platforms the \
+posting asks for, as short names.
 - work: EVERY work entry's id, each with the ids of its 3-6 bullets most relevant \
 to this job.
 - projects: at most {max_projects} project entries, most relevant first, each with \
 the ids of its 2-4 most relevant bullets.
-- job_skills: the concrete skills, tools, languages, frameworks and platforms the \
-posting asks for, as short names.
 - skills_rows: at most 4 rows (label + items) for the resume's skills section. \
 List only skills the master resume shows evidence of, the ones this job asks for \
-first, using the posting's spelling where it names the same thing. Never add a \
-skill the master resume does not show.
+first, using the posting's spelling where it names the same thing. Include every \
+job skill the master shows ANYWHERE, even in entries you did not select. Never add \
+a skill the master resume does not show.
 
 Use only ids that appear in the master resume."""
 
@@ -70,11 +76,19 @@ def tuner_settings() -> MatcherSettings | None:
 def _make_backend(settings: MatcherSettings):
     from hireshire.matcher.scorer import ClaudeCodeBackend, CodexBackend
 
+    settings = tune_backend_settings(settings)
     provider = (settings.provider or os.environ.get("LLM_PROVIDER", "claude_code")).lower()
     cls = {"claude_code": ClaudeCodeBackend, "codex": CodexBackend}.get(provider)
     if cls is None:
         raise ValueError(f"resume tuning needs the claude_code or codex provider, not {provider!r}")
     return cls(settings, asyncio.Semaphore(1), schema=Selection)
+
+
+def tune_backend_settings(settings: MatcherSettings) -> MatcherSettings:
+    """The judge's settings with the tuner's own provider/model, where set."""
+    update = {k: v for k, v in (("provider", settings.tune_provider),
+                                ("model", settings.tune_model)) if v}
+    return settings.model_copy(update=update)
 
 
 def _prompt(record: dict, master: Master, max_chars: int) -> str:
@@ -125,6 +139,20 @@ def skills_from(rows: list[SkillRow], corpus: str) -> list[SkillRow]:
     return out
 
 
+def skills_for(sel: Selection, corpus: str) -> list[SkillRow]:
+    """`skills_from`, plus every job skill the master evidences anywhere (even in an
+    entry not picked) that the model left out, placed first."""
+    rows = skills_from(sel.skills_rows, corpus)
+    listed = {i.lower() for r in rows for i in r.items}
+    missing = list(dict.fromkeys(s.strip() for s in sel.job_skills
+                                 if _evidenced(s, corpus) and s.strip().lower() not in listed))
+    if not missing:
+        return rows
+    if not rows:
+        return [SkillRow(label="Skills", items=missing)]
+    return [SkillRow(label=rows[0].label, items=missing + rows[0].items), *rows[1:]]
+
+
 def content_key(master: Master, picks: Picks) -> str:
     """Same key ⇔ same rendered entries and bullet text (skills compared separately)."""
     blob = json.dumps([
@@ -156,7 +184,7 @@ async def tune_one(record: dict, master: Master, backend, settings: MatcherSetti
     if not any(bs for _, bs in picks):
         raise ValueError("the selection named no known bullets")
     corpus = master.to_text()
-    skills = skills_from(sel.skills_rows, corpus) or master.skills
+    skills = skills_for(sel, corpus) or master.skills
     key = content_key(master, picks)
     need = {s.strip().lower() for s in sel.job_skills if _evidenced(s, corpus)}
 
@@ -170,8 +198,8 @@ async def tune_one(record: dict, master: Master, backend, settings: MatcherSetti
         path, skills_json = str(out), json.dumps([i for r in skills for i in r.items])
     await asyncio.to_thread(db.record_tuned, record["job_id"], record["company"],
                             path, key, skills_json)
-    logger.info("Resume %s for %s — %s: %s", "reused" if hit else "tailored",
-                record["company"], record.get("title", ""), path)
+    logger.info("Resume %s for %s — %s: %s (focus: %s)", "reused" if hit else "tailored",
+                record["company"], record.get("title", ""), path, sel.job_focus)
     return path
 
 

@@ -183,6 +183,14 @@ PHASE_SPECS: dict[str, PhaseSpec] = {
                 ("settings", "master_path"), "str", "Path to the master resume (JSON).",
                 normalise=_clean_path_value,
             ),
+            "tune_provider": FieldSpec(
+                ("settings", "tune_provider"), "str",
+                "Resume tuner backend: claude_code or codex; empty = the scoring provider.",
+            ),
+            "tune_model": FieldSpec(
+                ("settings", "tune_model"), "str",
+                "Resume tuner model; empty = the scoring model.",
+            ),
             "tune_max_projects": FieldSpec(
                 ("settings", "tune_max_projects"), "int",
                 "Most projects a tailored resume lists (1-6).",

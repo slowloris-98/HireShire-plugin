@@ -61,6 +61,9 @@ class MatcherSettings(BaseModel):
     tune_resume: bool = False
     master_path: str = ""
     tune_max_projects: int = Field(3, ge=1, le=6)
+    # The tuner's own backend; empty = the judge's provider/model.
+    tune_provider: str = ""
+    tune_model: str = ""
 
     @field_validator("effort")
     @classmethod

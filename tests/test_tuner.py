@@ -36,6 +36,7 @@ def _master() -> Master:
 
 def _sel(**over) -> tuner.Selection:
     base = dict(
+        job_focus="Ship Python services on AWS.",
         work=[{"entry_id": "acme", "bullet_ids": ["w3", "w1", "nope"]}],
         projects=[{"entry_id": "p2", "bullet_ids": ["p2b1"]},
                   {"entry_id": "acme", "bullet_ids": ["w1"]},       # wrong kind
@@ -131,3 +132,23 @@ def test_a_failed_selection_passes_the_job_through_untailored(env, tmp_path, mon
 
     rec, sentinel = asyncio.run(go())
     assert "resume_pdf" not in rec and rec["job_id"] == "j1" and sentinel is None
+
+
+def test_a_needed_skill_from_an_unselected_project_still_reaches_the_skills_section():
+    m = _master()
+    m.entries[-1].tech = "Docker, Terraform"          # p4, never picked below
+    sel = _sel(job_skills=["Terraform", "Kubernetes"],
+               projects=[{"entry_id": "p1", "bullet_ids": ["p1b1"]}])
+    rows = tuner.skills_for(sel, m.to_text())
+    assert rows[0].items[0] == "Terraform"
+    assert "Kubernetes" not in {i for r in rows for i in r.items}
+
+
+def test_the_tuner_backend_overrides_only_what_is_set():
+    s = MatcherSettings(provider="claude_code", model="sonnet",
+                        tune_provider="codex", tune_model="gpt-5-mini")
+    t = tuner.tune_backend_settings(s)
+    assert (t.provider, t.model, t.effort) == ("codex", "gpt-5-mini", s.effort)
+    assert (s.provider, s.model) == ("claude_code", "sonnet")
+    same = tuner.tune_backend_settings(MatcherSettings(provider="codex", model="gpt-x"))
+    assert (same.provider, same.model) == ("codex", "gpt-x")
