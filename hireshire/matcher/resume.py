@@ -5,6 +5,19 @@ from pathlib import Path
 import pdfplumber
 
 
+def load_candidate_text(settings) -> str:
+    """What the judge reads: the master file when resume tuning is on and it exists,
+    otherwise the resume PDF's text."""
+    from hireshire import paths
+    from hireshire.tuner.master import load_master
+
+    if settings.tune_resume and settings.master_path:
+        master = paths.resolve_data(settings.master_path)
+        if master.exists():
+            return load_master(master).to_text()
+    return extract_resume_text(paths.resolve_data(settings.resume_path))
+
+
 def extract_resume_text(path: str | Path) -> str:
     path = Path(path)
     # is_file(), not exists(): an unset resume_path resolves to the data directory

@@ -70,7 +70,7 @@ def harness(tmp_path, monkeypatch):
 
     monkeypatch.setattr(matcher_mod, "load_matcher_config", lambda: cfg)
     monkeypatch.setattr(matcher_mod, "get_db", lambda *a, **k: db)
-    monkeypatch.setattr(matcher_mod, "extract_resume_text", lambda *a, **k: "resume text")
+    monkeypatch.setattr(matcher_mod, "load_candidate_text", lambda *a, **k: "resume text")
     # No profile -> Reranker.usable is False -> every score is 0.0 and no model
     # is ever loaded.
     monkeypatch.setattr(matcher_mod, "_load_search_profile", lambda settings: "")

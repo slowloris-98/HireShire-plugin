@@ -55,6 +55,12 @@ class MatcherSettings(BaseModel):
     # the second one and is kept because users' configs already carry it.
     claude_cli_timeout_s: float = 600.0
     skip_llm: bool = False
+    # Resume tuning (hireshire/tuner). With it on and the master file present, the
+    # judge reads the master instead of the resume PDF, and each shortlisted job gets
+    # a tailored PDF picked from it. Shares provider/model/effort with the judge.
+    tune_resume: bool = False
+    master_path: str = ""
+    tune_max_projects: int = Field(3, ge=1, le=6)
 
     @field_validator("effort")
     @classmethod

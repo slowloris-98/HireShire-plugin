@@ -267,6 +267,12 @@ CREATE TABLE IF NOT EXISTS {table} (
     from_backlog  INTEGER NOT NULL DEFAULT 0,
     apply_deferred_at TEXT,
 
+    -- The resume tuner's PDF for this job, the key of its selected content and the
+    -- skills it lists (JSON). Reuse looks up `tune_key`; the applier uploads the path.
+    tuned_resume_path TEXT,
+    tune_key      TEXT,
+    tune_skills   TEXT,
+
     -- Wide columns LAST, deliberately. SQLite reads a row's columns in order and
     -- spills a long value to overflow pages, so a query that stops before these never
     -- traverses them -- and every dashboard query reads only the columns above.
@@ -405,6 +411,10 @@ class Database:
         # and additive, so `SCHEMA_VERSION` stays 2: bumping it would make every older
         # install refuse the file, and nothing about the shape has changed.
         ("postings", "apply_deferred_at", "TEXT"),
+        # Resume tuner. Nullable and additive, like the one above.
+        ("postings", "tuned_resume_path", "TEXT"),
+        ("postings", "tune_key", "TEXT"),
+        ("postings", "tune_skills", "TEXT"),
     )
 
     def _init_schema(self) -> None:
@@ -2544,7 +2554,8 @@ class Database:
         """
         with self._lock:
             rows = self._conn.execute(
-                "SELECT board_token, job_id, title, relevance_score, url, scored_at "
+                "SELECT board_token, job_id, title, relevance_score, url, scored_at, "
+                "       tuned_resume_path "
                 "FROM postings "
                 "WHERE shortlisted = 1 "
                 f"AND NOT ({self._sibling_sql()}) "
@@ -2561,9 +2572,31 @@ class Database:
                 "job_url": r["url"] or "",
                 "relevance_score": r["relevance_score"],
                 "scored_at": r["scored_at"],
+                "resume_pdf": r["tuned_resume_path"] or "",
             }
             for r in rows
         ]
+
+    def record_tuned(self, job_id: str, board_token: str, path: str, key: str,
+                     skills_json: str) -> int:
+        """Attach the resume tuner's PDF to a posting. An `UPDATE`, never an insert."""
+        with self._lock, self._conn:
+            return self._conn.execute(
+                "UPDATE postings SET tuned_resume_path = ?, tune_key = ?, tune_skills = ? "
+                "WHERE board_token = ? AND job_id = ?",
+                (path, key, skills_json, board_token or "", job_id),
+            ).rowcount
+
+    def find_tuned(self, key: str) -> list[tuple[str, str]]:
+        """(path, skills JSON) of every tailored PDF built from this selection."""
+        # shortcut: unindexed scan of postings; add an index on tune_key if it shows in profiles.
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT DISTINCT tuned_resume_path, tune_skills FROM postings "
+                "WHERE tune_key = ? AND tuned_resume_path IS NOT NULL",
+                (key,),
+            ).fetchall()
+        return [(r[0], r[1]) for r in rows]
 
     def load_pending_applications(self, since_iso: str) -> list[dict]:
         """Shortlisted jobs scored since `since_iso` with no `applied` row, best first.
