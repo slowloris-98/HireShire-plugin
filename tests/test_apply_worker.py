@@ -963,18 +963,21 @@ def test_the_prompt_carries_postal_code_and_education(tmp_path):
                               resume_path=tmp_path / "resume.pdf")
     degree = {"school": "Georgia Tech", "degree": "M.S.", "field": "CS",
               "graduation": "2026-12"}
-    settings = _settings(tmp_path, postal_code="02139", education=[degree])
+    settings = _settings(tmp_path, postal_code="02139", street_address="1 Main St",
+                         education=[degree])
     prompt = worker.build_prompt(_job("j1"), settings, dirs, "RESUME")
     applicant = json.loads(prompt.split("```json\n", 1)[1].split("\n```", 1)[0])["applicant"]
     assert applicant["postal_code"] == "02139"
+    assert applicant["street_address"] == "1 Main St"
     assert applicant["education"] == [degree]
 
     prompt = worker.build_prompt(_job("j1"), _settings(tmp_path), dirs, "RESUME")
     applicant = json.loads(prompt.split("```json\n", 1)[1].split("\n```", 1)[0])["applicant"]
     assert applicant["postal_code"] == "" and applicant["education"] == []
+    assert applicant["street_address"] == ""
 
     rules = worker.PROMPT_PATH.read_text(encoding="utf-8")
-    assert "`postal_code`" in rules and "`education`" in rules
+    assert "`postal_code`" in rules and "`street_address`" in rules and "`education`" in rules
 
 
 def test_the_prompt_carries_today_and_the_writing_rules(tmp_path):

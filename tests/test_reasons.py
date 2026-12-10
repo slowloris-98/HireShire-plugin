@@ -52,6 +52,7 @@ _REAL = [
      reasons.required("zip code")),
     ('Required question "Please provide the zip code of your current, permanent '
      'address." cannot be answered honestly.', reasons.required("zip code")),
+    ("Required question: street address", reasons.required("street address")),
     ('Required ITAR question: are you a "U.S. Person" (citizen/green card)? Not in '
      "resume or details.", reasons.required("citizenship / clearance")),
     ('Blocked by the required "CLEARANCE ELIGIBILITY" question (can you get a U.S. '
