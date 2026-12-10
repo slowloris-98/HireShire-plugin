@@ -4,6 +4,18 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.38.0] — 2026-12-09
+
+### Added
+
+- **Tailored resumes.** Optional, offered by `/hireshire:setup`. Point it at a file
+  with all your experience and projects, and every shortlisted job gets its own
+  one-page PDF in `<workspace>/resume/tailored/`. The entries and bullets are picked
+  from your own words and never rewritten; the skills line lists what the job asks
+  for that your experience shows. A resume that already fits a job is reused, and
+  auto-apply uploads the tailored PDF when there is one. You can pick which AI
+  (Claude or Codex) builds them.
+
 ## [0.37.0] — 2026-12-07
 
 ### Added
