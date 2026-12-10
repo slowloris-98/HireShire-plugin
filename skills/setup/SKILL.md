@@ -173,7 +173,7 @@ rather than one call per question:
 | `scraper` | `location_filter`, `exclude_companies`, `max_age_hours`, `enabled_platforms`, `poll_interval_hours`, `workspace_dir` |
 | `matcher` | `threshold`, `provider`, `model`, `effort`, `skip_llm`, `resume_path`, `search_profile_path`, `include_keywords`, `exclude_keywords` |
 | `funnel` | `targets`, `top_k`, `rerank_min_score` |
-| `applier` | `enable_applier`, `provider`, `model`, `effort`, `resume_path`, `first_name`, `last_name`, `email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `postal_code`, `education`, `work_authorized`, `requires_sponsorship`, `willing_to_relocate`, `gender`, `race_ethnicity`, `disability`, `veteran_status`, `max_per_company`, `company_window_hours` |
+| `applier` | `enable_applier`, `provider`, `model`, `effort`, `resume_path`, `first_name`, `last_name`, `email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `postal_code`, `street_address`, `education`, `work_authorized`, `requires_sponsorship`, `willing_to_relocate`, `gender`, `race_ethnicity`, `disability`, `veteran_status`, `max_per_company`, `company_window_hours` |
 
 So it is `set matcher --json '{"exclude_keywords": [...]}'` — **not**
 `'{"title_filter": {"exclude_keywords": [...]}}'`, which is rejected.
@@ -694,9 +694,11 @@ Four things that trip people up:
     separately. Leave a link empty when the resume has none, and never construct
     one from their name: a guessed URL on a real application points at a stranger.
 
-    Ask for their **ZIP / postal code** (`postal_code`) in the same line. Many forms
-    require one and a resume rarely shows it. Propose it only if the resume states one;
-    never work it out from a city. Write it as a string, leading zeros kept.
+    Ask for their **ZIP / postal code** (`postal_code`) and **street address**
+    (`street_address`, one line) in the same line. Many forms require them and a resume
+    rarely shows them. Propose either only if the resume states it; never work it out
+    from a city. Either may be skipped: write `""` for a skipped one. Write both as
+    strings, leading zeros kept.
 
     **Education and graduation dates, read off the resume and confirmed.** List every
     degree the resume shows, one per line: school, degree, field, graduation month and
@@ -810,7 +812,7 @@ Four things that trip people up:
 
     ```bash
     sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
-        set applier --json '{"enable_applier": true, "provider": "claude_code", "first_name": "...", "last_name": "...", "email": "...", "phone": "...", "linkedin_url": "...", "github_url": "...", "portfolio_url": "...", "postal_code": "02139", "education": [{"school": "...", "degree": "B.S.", "field": "Computer Science", "graduation": "2024-05"}], "work_authorized": true, "requires_sponsorship": false, "willing_to_relocate": false, "gender": "decline", "race_ethnicity": "decline", "disability": "decline", "veteran_status": "decline", "max_per_company": 2, "company_window_hours": 72}'
+        set applier --json '{"enable_applier": true, "provider": "claude_code", "first_name": "...", "last_name": "...", "email": "...", "phone": "...", "linkedin_url": "...", "github_url": "...", "portfolio_url": "...", "postal_code": "02139", "street_address": "", "education": [{"school": "...", "degree": "B.S.", "field": "Computer Science", "graduation": "2024-05"}], "work_authorized": true, "requires_sponsorship": false, "willing_to_relocate": false, "gender": "decline", "race_ethnicity": "decline", "disability": "decline", "veteran_status": "decline", "max_per_company": 2, "company_window_hours": 72}'
     ```
 
     Tell them what the applier does with the rest, in two sentences: essay questions

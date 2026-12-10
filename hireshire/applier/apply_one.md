@@ -109,6 +109,8 @@ posting page (open its description tab if the form hides it). The rules that mat
   and every essay as much as to the education fields.
 - ZIP / postal code: `postal_code`. If it is empty and the field is required, the
   outcome is `error` with `Required question: zip code`.
+- Street address: `street_address`. If it is empty and the field is required, the
+  outcome is `error` with `Required question: street address`.
 - **A tool or technology the resume does not show** is the one deliberate exception,
   chosen by the user. Find the closest thing the resume *does* show — RabbitMQ for
   Kafka, Vue for React, Tableau for Power BI — and:
@@ -196,7 +198,7 @@ Exactly one of:
   | A required question these rules cannot answer | `Required question: <topic>` |
 
   `<topic>` is one of `work authorization`, `citizenship / clearance`, `GPA`,
-  `zip code`, `education`, `start date`, `salary`, `work schedule`,
+  `zip code`, `street address`, `education`, `start date`, `salary`, `work schedule`,
   `conflict of interest`, `upload or link`. When the question fits none of them, name
   it in four words or fewer: `Required question: references`. When several block the
   form, name the first.

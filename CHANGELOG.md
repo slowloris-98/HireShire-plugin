@@ -4,6 +4,15 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.38.1] — 2026-12-10
+
+### Added
+
+- **Auto-apply can now fill in your street address.** Setup asks for it alongside your
+  ZIP code, and you can skip either one. A form that requires one you skipped lands
+  under Needs Attention as "Required question: street address" or "Required question:
+  zip code"; before, both read as zip code.
+
 ## [0.38.0] — 2026-12-09
 
 ### Added

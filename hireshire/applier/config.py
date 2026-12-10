@@ -104,6 +104,8 @@ class ApplierSettings(BaseModel):
     # A string, never an int: `02139` keeps its zero and non-US codes fit. Asked at
     # setup; empty means never asked.
     postal_code: str = ""
+    # One free-text line, asked beside postal_code at setup; empty means skipped.
+    street_address: str = ""
     # Every degree with its graduation month, confirmed by the user at setup. The
     # session may state these dates; it may never invent one. Empty means never asked.
     education: list[Education] = []

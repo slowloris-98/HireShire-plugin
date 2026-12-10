@@ -323,6 +323,10 @@ PHASE_SPECS: dict[str, PhaseSpec] = {
                 ("settings", "postal_code"), "str",
                 "ZIP / postal code, as a string. Asked at setup.",
             ),
+            "street_address": FieldSpec(
+                ("settings", "street_address"), "str",
+                "Street address line. Asked at setup; empty if skipped.",
+            ),
             # A list of {school, degree, field, graduation: "YYYY-MM"}; pydantic's
             # Education model does the checking on the re-parse, so no coercion here.
             "education": FieldSpec(
