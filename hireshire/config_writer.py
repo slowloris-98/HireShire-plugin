@@ -138,6 +138,10 @@ PHASE_SPECS: dict[str, PhaseSpec] = {
                 ("settings", "poll_interval_hours"), "float",
                 "How often /hireshire:start-orchestration re-sweeps, in hours.",
             ),
+            "linkedin_ad_queries": FieldSpec(
+                ("settings", "linkedin_ad_queries"), "str_list",
+                "LinkedIn Ad Library search phrases; empty turns the ad search off.",
+            ),
             "workspace_dir": FieldSpec(
                 ("settings", "workspace_dir"), "str",
                 "Absolute path to the user's job-search folder. Their resume copy "

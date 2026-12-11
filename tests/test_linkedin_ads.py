@@ -1,9 +1,8 @@
-import sys
+from types import SimpleNamespace
 
-from hireshire import paths
-
-sys.path.insert(0, str(paths.ROOT / "scripts"))
-import linkedin_ads as la  # noqa: E402
+from hireshire import linkedin_ads as la
+from hireshire.reporting import overview
+from hireshire.storage.db import Database
 
 
 def test_real_hiring_ads_match():
@@ -31,3 +30,84 @@ def test_parse_page_reads_ids_and_token():
     assert la.parse_page(html) == (["111", "222"], "222-1796347520016", False)
     assert la.token_ms("222-1796347520016") == 1796347520016
     assert la.parse_page("<html></html>") == ([], None, True)
+
+
+def test_agency_and_job_seeker_ads_are_dropped():
+    assert la.classify("Need senior AI engineers? We're hiring them on contract for your team") is None
+    assert la.classify("I'm looking for my next role. Companies hiring an AI Engineer, ping me") is None
+
+
+def test_role_pattern_follows_the_setup_keywords():
+    role = la.role_pattern(["designer", "product manager"])
+    assert la.classify("We're hiring a Product Manager in Austin", role)[1] == "Product Manager"
+    assert la.classify("We're hiring an AI Engineer", role) is None
+    assert la.role_pattern([]) is la.AI_ROLE
+
+
+def test_links_resolve_to_a_board_and_a_scraped_job():
+    html = ('<a data-tracking-will-navigate href="https://jobs.lever.co/Acme/ab-12?x=1&amp;y=2">go</a>'
+            '<a data-tracking-will-navigate href="https://www.linkedin.com/help">help</a>')
+    target = la.interstitial_target(html)
+    assert target == "https://jobs.lever.co/Acme/ab-12?x=1&y=2"
+    assert la.board_of(target) == ("lever", "acme")
+    assert la.board_of("https://job-boards.greenhouse.io/acme/jobs/123") == ("greenhouse", "acme")
+    assert la.board_of("https://apply.workable.com/acme/j/4B8") is None
+    jobs = [SimpleNamespace(job_id="ab-1"), SimpleNamespace(job_id="ab-12")]
+    assert la.job_in(jobs, target).job_id == "ab-12"  # not the prefix "ab-1"
+
+
+def test_ads_are_stored_once_and_shown_per_scope(tmp_path):
+    db = Database(tmp_path / "t.db")
+    db.insert_ad({"ad_id": "1", "run_id": "r1", "advertiser": "Acme", "ran": "Ran Dec 1",
+                  "text": "We're hiring <b>", "url": "https://x/1", "role": "AI Engineer"})
+    db.insert_ad({"ad_id": "1", "run_id": "r2", "role": "changed"})  # first write wins
+    db.insert_ad({"ad_id": "2", "run_id": "r1"})                      # seen, not kept
+    db.insert_ad({"ad_id": "3", "run_id": "r1", "role": "AI Engineer", "job_id": "j"})  # became a job
+    assert db.ad_ids() == {"1", "2", "3"}
+    assert [a["ad_id"] for a in db.load_ads()] == ["1"]
+    assert db.load_ads(["r1"])[0]["role"] == "AI Engineer"
+    assert db.load_ads(["r2"]) == [] and db.load_ads([]) == []
+
+    html = overview._ads_section(db.load_ads())
+    assert 'id="acc:ads"' in html and 'id="ad:1"' in html
+    assert "LinkedIn ads and posts" in html and "&lt;b&gt;" in html
+    assert "Nothing yet." in overview._ads_section([])
+
+
+def test_an_ad_linking_to_a_scraped_board_becomes_that_posting(tmp_path, monkeypatch):
+    import asyncio
+    from datetime import datetime, timezone
+
+    import httpx
+
+    from hireshire.models.job import Job, Location
+
+    monkeypatch.setattr(la, "DELAY_S", 0)
+    pages = {
+        "/ad-library/search": '<a href="/ad-library/detail/7">v</a>'
+                              '<code id="paginationMetadata"><!--{"isLastPage":true}--></code>',
+        "/ad-library/detail/7": '<p class="commentary__content">We are hiring an AI Engineer</p>'
+                                '<a href="https://lnkd.in/abc">apply</a>',
+        "/abc": '<a data-tracking-will-navigate href="https://jobs.lever.co/acme/ab-12">go</a>',
+    }
+    client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, text=pages[r.url.path])))
+    now = datetime.now(timezone.utc)
+    job = Job(source="lever", board_token="Acme", job_id="ab-12", title="AI Engineer",
+              location=Location(name="Remote"), absolute_url="https://jobs.lever.co/acme/ab-12",
+              updated_at=now, scraped_at=now)
+
+    class Lever:
+        async def fetch_all(self, token):
+            assert token == "Acme"  # the slug list's spelling, so the key matches the scrape
+            return [job]
+
+    db = Database(tmp_path / "t.db")
+    q: asyncio.Queue = asyncio.Queue()
+    kw = dict(client=client, db=db, run_id="r1", queries=["hiring ai engineer"], lookback_h=24,
+              scrapers={"lever": Lever()}, known_slugs={("lever", "acme"): "Acme"},
+              keep=lambda j: True, out_queue=q, role=la.AI_ROLE)
+    assert asyncio.run(la.run(**kw)) == 1
+    assert q.get_nowait() == ("Acme", [job])
+    assert db.load_ads() == []                      # a job, so not on the ads tab
+    assert asyncio.run(la.run(**kw)) == 0           # seen: the next sweep skips it

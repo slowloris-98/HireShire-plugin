@@ -96,6 +96,9 @@ class ScraperSettings(BaseModel):
     # Bounded below: a zero or negative interval turns the monitor into a continuous
     # sweep, which is how you get rate-limited off the boards the plugin depends on.
     poll_interval_hours: float = Field(3.0, gt=0)
+    # LinkedIn Ad Library search phrases ("hiring ai engineer"). Empty = off: each
+    # phrase is several paced requests to a site that rate-limits hard.
+    linkedin_ad_queries: list[str] = []
 
     # The user's own job-search folder, captured ONCE by /hireshire:setup. Results
     # go to <workspace_dir>/hireshire_run_results/ and their resume is kept in

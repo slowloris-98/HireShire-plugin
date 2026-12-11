@@ -9,6 +9,7 @@ settings:
   exclude_companies: []  # companies never scraped at all, by slug/name, any case (e.g. [spacex])
   db_path: hireshire.db  # shared SQLite datastore — scraper writes the jobs + run_companies tables
   poll_interval_hours: 3  # how often /hireshire:start-orchestration re-sweeps
+  linkedin_ad_queries: []  # LinkedIn Ad Library phrases, e.g. ["hiring ai engineer"]; empty = off
 
   # Your job-search folder, set by /hireshire:setup. Everything you look at lives
   # under it:

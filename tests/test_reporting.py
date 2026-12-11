@@ -283,6 +283,9 @@ class _ReportDB:
         self._all_rows = all_rows
         self.finalised = []
 
+    def load_ads(self, run_ids=None):
+        return []
+
     def load_pipeline_results(self, run_id):
         return []
 

@@ -949,16 +949,17 @@ def test_a_snapshot_with_no_scope_key_renders_exactly_as_it_did(tmp_path):
 # --- the page itself ----------------------------------------------------------
 
 
-def test_all_five_accordions_render_with_their_counts(tmp_path):
+def test_all_six_accordions_render_with_their_counts(tmp_path):
     html = overview.build(_snapshot(_populated(tmp_path)), RUN)
     # `class` stays the first attribute of every `.acc` — this count is why. The
-    # ids below are the assertion that actually means "five sections".
-    assert html.count('<details class="acc"') == 5
-    for key in _SECTIONS:
+    # ids below are the assertion that actually means "six sections": the five job
+    # sections plus the LinkedIn ads one, which no job is partitioned into.
+    assert html.count('<details class="acc"') == 6
+    for key in (*_SECTIONS, "ads"):
         assert f'id="acc:{key}"' in html
     for label in ("Jobs Applied", "Needs Attention", "Jobs Shortlisted (to be applied)",
                   "Jobs Filtered (yet to be scored or not picked)",
-                  "Total Jobs Seen"):
+                  "Total Jobs Seen", "LinkedIn ads and posts"):
         assert label in html
     assert "<h2" not in html
     # One applied (j1); none shortlisted-but-unapplied; three filtered — j2 and the
