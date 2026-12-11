@@ -4,6 +4,21 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.39.0] — 2026-12-10
+
+### Added
+
+- **Sweeps can now search the LinkedIn Ad Library for hiring ads.** It is off until you
+  add search phrases, for example
+  `python scripts/setup_cli.py set scraper --json '{"linkedin_ad_queries": ["hiring ai engineer"]}'`.
+  Each sweep looks only at ads it has not seen before.
+  - An ad that links to a Greenhouse, Lever, Ashby, Gem or Pinpoint job becomes that job.
+    It is matched with the same posting from the regular scrape, so it is never scored or
+    applied to twice, and it then goes through matching, scoring and applying as usual.
+  - Other ads appear in a new **LinkedIn ads and posts** section on every dashboard if
+    they say they are hiring for one of your role keywords. Agency, outsourcing and
+    sales pitches are left out, and so are posts from people looking for work.
+
 ## [0.38.1] — 2026-12-10
 
 ### Added
