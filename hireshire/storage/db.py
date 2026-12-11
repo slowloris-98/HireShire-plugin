@@ -147,6 +147,23 @@ CREATE TABLE IF NOT EXISTS run_progress (
     apply_handled   INTEGER DEFAULT 0,  -- of those, how many the worker is done with
     updated_at      TEXT
 );
+
+-- LinkedIn Ad Library ads a sweep has handled (hireshire/linkedin_ads.py). Every ad
+-- gets a row, which is what "seen" means; `role` is set only for an ad kept for the
+-- dashboard, `job_id` only for one that became a posting.
+CREATE TABLE IF NOT EXISTS linkedin_ads (
+    ad_id      TEXT PRIMARY KEY,
+    run_id     TEXT NOT NULL,
+    advertiser TEXT,
+    ran        TEXT,
+    text       TEXT,
+    url        TEXT,
+    link       TEXT,
+    role       TEXT,
+    job_id     TEXT,
+    found_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_linkedin_ads_run ON linkedin_ads(run_id);
 """
 
 #: The one table. A posting, its funnel scores, the judge's verdict and the
@@ -1786,6 +1803,38 @@ class Database:
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (run_id, board_token, platform, status, job_count, fetch_time_s, error),
             )
+
+    def ad_ids(self) -> set[str]:
+        """Every LinkedIn ad a sweep has already handled."""
+        with self._lock:
+            return {r[0] for r in self._conn.execute("SELECT ad_id FROM linkedin_ads")}
+
+    def insert_ad(self, ad: dict) -> None:
+        """One handled ad. First write wins: an ad is handled once."""
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO linkedin_ads"
+                "(ad_id, run_id, advertiser, ran, text, url, link, role, job_id, found_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(ad_id) DO NOTHING",
+                (ad["ad_id"], ad["run_id"], ad.get("advertiser"), ad.get("ran"),
+                 ad.get("text"), ad.get("url"), ad.get("link"), ad.get("role"),
+                 ad.get("job_id"), now_iso()),
+            )
+
+    def load_ads(self, run_ids: Sequence[str] | None = None) -> list[dict]:
+        """Ads kept for the dashboard tab, newest first. `run_ids=[]` reads none."""
+        sql = ("SELECT ad_id, advertiser, ran, text, url, link, role FROM linkedin_ads "
+               "WHERE role IS NOT NULL AND job_id IS NULL")
+        args: list = []
+        if run_ids is not None:
+            if not run_ids:
+                return []
+            sql += f" AND run_id IN ({','.join('?' * len(run_ids))})"
+            args = list(run_ids)
+        with self._lock:
+            cur = self._conn.execute(sql + " ORDER BY found_at DESC, ad_id DESC", args)
+            cols = [c[0] for c in cur.description]
+            return [dict(zip(cols, r)) for r in cur.fetchall()]
 
     def record_companies(self, run_id: str, companies: list[dict]) -> None:
         """Bulk-insert many `run_companies` rows in one transaction. No-op if empty.

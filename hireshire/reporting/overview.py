@@ -624,6 +624,38 @@ def _accordion(key: str, label: str, jobs: list[dict], total: int,
     )
 
 
+def _ads_section(ads: list[dict]) -> str:
+    """LinkedIn ads that hire for the user's roles but link to no scrapable job.
+
+    Same `<details>` shape and ids as the job sections, so `_STATE_SCRIPT` reopens
+    them across the meta refresh; capped like them, never paginated.
+    """
+    shown = ads[:data.MAX_JOB_ROWS]
+    head = (
+        '<details class="acc" id="acc:ads"><summary>'
+        f'<span>LinkedIn ads and posts<span class="n">{num(len(ads))}</span></span>'
+        '</summary><div class="acc-body">'
+    )
+    if not shown:
+        return head + '<p class="empty">Nothing yet.</p></div></details>'
+    rows = "".join(
+        f'<details class="job" id="ad:{e(ad["ad_id"])}"><summary>'
+        f'<span>{e(ad.get("role") or "")}</span> '
+        f'<span class="job-sub">{e(ad.get("advertiser") or "")}'
+        f'{" · " + e(ad["ran"]) if ad.get("ran") else ""}</span></summary>'
+        f'<p style="white-space:pre-wrap">{e(ad.get("text") or "")}</p>'
+        f'<p><a href="{e(ad.get("url") or "")}" target="_blank" rel="noopener">View ad →</a>'
+        + (f' · <a href="{e(ad["link"])}" target="_blank" rel="noopener">Ad link →</a>'
+           if ad.get("link") else "")
+        + "</p></details>"
+        for ad in shown
+    )
+    capped = (f'<p class="empty">Showing the first {num(len(shown))} of {num(len(ads))}.</p>'
+              if len(ads) > len(shown) else "")
+    return (head + f'<div class="scroll-y" id="rows:ads" tabindex="0" data-keep-scroll="1">'
+            f"{rows}</div>{capped}</div></details>")
+
+
 def _tail_payload(rows: list[dict]) -> str:
     """The last section's jobs as compact JSON, rendered client-side.
 
@@ -1282,6 +1314,7 @@ def build(snapshot: dict[str, Any], label: str | None = None) -> str:
   {_accordion("shortlisted", "Jobs Shortlisted (to be applied)", snapshot["shortlisted"], snapshot["shortlisted_total"])}
   {_accordion("filtered", "Jobs Filtered (yet to be scored or not picked)", snapshot["filtered"], snapshot["filtered_total"], hide_declined=True)}
 {seen_html}
+{_ads_section(snapshot.get("ads") or [])}
 </div>"""
 
     # The filter script is wired by class, so it covers however many of the three

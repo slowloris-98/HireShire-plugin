@@ -22,7 +22,9 @@ from rich.console import Console
 from rich.logging import RichHandler
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, SpinnerColumn, TextColumn
 
+from hireshire import linkedin_ads
 from hireshire.config import load_config
+from hireshire.matcher.config import load_matcher_config
 from hireshire.http_client import build_client
 from hireshire.scrapers.ashby import AshbyScraper
 from hireshire.scrapers.bamboohr import BambooHRScraper
@@ -350,6 +352,34 @@ async def main(
 
                     await asyncio.gather(*(worker() for _ in range(workers)))
 
+                async def linkedin():
+                    # A source beside the boards, never a reason for the sweep to fail.
+                    if not settings.linkedin_ad_queries:
+                        return
+                    try:
+                        boards = {"greenhouse": greenhouse_companies, "lever": lever_companies,
+                                  "ashby": ashby_companies, "gem": gem_companies,
+                                  "pinpoint": pinpoint_companies}
+                        known = {(b, getattr(c, f"{b}_token").lower()): getattr(c, f"{b}_token")
+                                 for b, cs in boards.items() for c in cs}
+                        found = await linkedin_ads.run(
+                            client=client, db=get_db(settings.db_path), run_id=run_id,
+                            queries=settings.linkedin_ad_queries,
+                            lookback_h=settings.max_age_hours or 0,
+                            scrapers={"greenhouse": greenhouse_scraper, "lever": lever_scraper,
+                                      "ashby": ashby_scraper, "gem": gem_scraper,
+                                      "pinpoint": pinpoint_scraper},
+                            known_slugs=known,
+                            keep=lambda j: not location_terms or _matches_location(j, location_terms),
+                            out_queue=out_queue,
+                            role=linkedin_ads.role_pattern(
+                                load_matcher_config().title_filter.include_keywords),
+                        )
+                        async with lock:
+                            counters["jobs"] += found
+                    except Exception:  # noqa: BLE001
+                        logger.warning("LinkedIn ads failed", exc_info=True)
+
                 await asyncio.gather(
                     run_board(greenhouse_companies, greenhouse_scraper, "greenhouse_token", "greenhouse"),
                     run_board(lever_companies, lever_scraper, "lever_token", "lever"),
@@ -360,6 +390,7 @@ async def main(
                     run_board(workday_companies, workday_scraper, "workday_token", "workday"),
                     run_board(direct_companies, direct_scraper, "direct_token", "direct"),
                     run_board(oracle_companies, oracle_scraper, "oracle_token", "oracle"),
+                    linkedin(),
                 )
 
         await store.finalise_run(started_at, stats=dict(counters))

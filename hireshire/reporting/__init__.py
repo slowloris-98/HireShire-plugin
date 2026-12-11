@@ -131,8 +131,9 @@ def refresh(run_id: str, results_dir: Path, stamp: str, final: bool = False) -> 
 
         targets = report_paths(results_dir, stamp)
         overview.write(
-            data.overview_snapshot(db, run_id, run=snapshot, records=records,
-                                   progress=progress),
+            {**data.overview_snapshot(db, run_id, run=snapshot, records=records,
+                                      progress=progress),
+             "ads": db.load_ads([run_id])},
             targets["run_overview"], stamp,
         )
         # The lifetime and day pages ride their own, slower throttle — but never skip
@@ -140,8 +141,9 @@ def refresh(run_id: str, results_dir: Path, stamp: str, final: bool = False) -> 
         if final or now - _last_lifetime >= LIFETIME_INTERVAL_S:
             _last_lifetime = now
             overview.write(
-                data.overview_snapshot(db, None, live=snapshot.get("in_progress"),
-                                       progress=db.lifetime_progress()),
+                {**data.overview_snapshot(db, None, live=snapshot.get("in_progress"),
+                                          progress=db.lifetime_progress()),
+                 "ads": db.load_ads()},
                 targets["overview"],
             )
             day_target = targets.get("day_overview")
@@ -154,11 +156,11 @@ def refresh(run_id: str, results_dir: Path, stamp: str, final: bool = False) -> 
                 # standalone phase run is not.
                 if day_ids:
                     overview.write(
-                        data.overview_snapshot(
+                        {**data.overview_snapshot(
                             db, None, run_ids=day_ids,
                             live=snapshot.get("in_progress"),
                             progress=db.lifetime_progress(run_ids=day_ids),
-                        ),
+                        ), "ads": db.load_ads(day_ids)},
                         day_target, day,
                     )
     except Exception:  # noqa: BLE001
