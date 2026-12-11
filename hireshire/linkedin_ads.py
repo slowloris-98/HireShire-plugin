@@ -24,6 +24,7 @@ import re
 from datetime import datetime, timezone
 from html import unescape
 
+import httpx
 from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
@@ -32,8 +33,8 @@ BASE = "https://www.linkedin.com/ad-library"
 # LinkedIn serves the library to browser user agents; the sweep's own UA is not one
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
-DELAY_S = 4.0  # LinkedIn answers 429 after a few fast hits
-MAX_PAGES = 20  # per phrase, 24 ads a page
+DELAY_S = 12.0  # LinkedIn blocks the address after a burst; the sweep is long, so go slow
+MAX_PAGES = 3  # per phrase, 24 ads a page; caps the first run, later ones stop at seen ads
 MIN_LOOKBACK_H = 168  # indexing lag is days
 
 # bare "hire" is left out: it is mostly vendor pitches ("Hire engineers in Asia...")
@@ -149,25 +150,32 @@ def job_in(jobs, link: str):
     return None
 
 
+class Blocked(Exception):
+    """LinkedIn is refusing this address. Stop until the next sweep: retrying into the
+    block is what keeps it going (observed: dropped connections, then 403s)."""
+
+
 async def _get(client, url: str, params: dict | None = None) -> str:
-    for wait in (60, 120, 240, 480):
-        await asyncio.sleep(DELAY_S)
+    await asyncio.sleep(DELAY_S)
+    try:
         r = await client.get(url, params=params, headers={"User-Agent": UA})
-        if r.status_code != 429:
-            r.raise_for_status()
-            return r.text
-        logger.warning("LinkedIn ads: 429, sleeping %ss", wait)
-        await asyncio.sleep(wait)
-    raise RuntimeError(f"still rate-limited: {url}")
+    except httpx.TransportError as exc:
+        raise Blocked(type(exc).__name__) from exc
+    if r.status_code in (403, 429, 999):
+        raise Blocked(f"HTTP {r.status_code}")
+    r.raise_for_status()
+    return r.text
 
 
-async def _search(client, query: str, cutoff_ms: int) -> list[str]:
+async def _search(client, query: str, cutoff_ms: int, seen: set[str]) -> list[str]:
     ids: list[str] = []
     html = await _get(client, f"{BASE}/search", {"keyword": query})
-    for _ in range(MAX_PAGES):
+    for page in range(1, MAX_PAGES + 1):
         page_ids, token, last = parse_page(html)
         ids += page_ids
-        if last or not token or token_ms(token) < cutoff_ms:
+        # newest first: a page with nothing unseen means everything older is seen too
+        if (page == MAX_PAGES or last or not token or token_ms(token) < cutoff_ms
+                or not set(page_ids) - seen):
             break
         html = await _get(client, f"{BASE}/searchPaginationFragment",
                           {"keyword": query, "paginationToken": token})
@@ -185,42 +193,56 @@ async def run(*, client, db, run_id: str, queries: list[str], lookback_h: float,
     cutoff_ms = int((datetime.now(timezone.utc).timestamp()
                      - max(lookback_h, MIN_LOOKBACK_H) * 3600) * 1000)
     seen = await asyncio.to_thread(db.ad_ids)
-    ids: list[str] = []
-    for q in queries:
-        ids += await _search(client, q, cutoff_ms)
-    new = [i for i in dict.fromkeys(ids) if i not in seen]
-    logger.info("LinkedIn ads: %d new of %d", len(new), len(ids))
-
-    jobs_found = 0
-    for ad_id in new:
-        try:
-            ad = parse_detail(ad_id, await _get(client, f"{BASE}/detail/{ad_id}"))
-            link, job = None, None
-            for short in ad["short_links"]:
-                target = interstitial_target(await _get(client, short))
-                hit = board_of(target) if target else None
-                if not hit or hit[0] not in scrapers:
-                    link = link or target
+    logger.info("LinkedIn ads: %d phrases", len(queries))
+    jobs_found = handled = 0
+    try:
+        for q in queries:  # phrase by phrase, so a block keeps what earlier phrases saved
+            for ad_id in dict.fromkeys(await _search(client, q, cutoff_ms, seen)):
+                if ad_id in seen:
                     continue
-                board, slug = hit
-                token = known_slugs.get((board, slug), slug)
-                job = job_in(await scrapers[board].fetch_all(token), target)
-                link = target
-                if job:
-                    break
-            verdict = None
-            if job and keep(job):
-                await asyncio.to_thread(db.insert_jobs, run_id, [job])
-                if out_queue is not None:
-                    await out_queue.put((job.board_token, [job]))
-                jobs_found += 1
-            elif not job:
-                verdict = classify(ad["text"], role)
-            await asyncio.to_thread(db.insert_ad, {
-                **ad, "run_id": run_id, "link": link,
-                "role": verdict[1] if verdict else None,
-                "job_id": job.job_id if job else None,
-            })
-        except Exception:  # noqa: BLE001 — no row written, so the next sweep retries it
-            logger.warning("LinkedIn ad %s failed", ad_id, exc_info=True)
+                seen.add(ad_id)
+                handled += 1
+                jobs_found += await _handle(client, db, run_id, ad_id, scrapers,
+                                            known_slugs, keep, out_queue, role)
+    except Blocked as exc:
+        logger.warning("LinkedIn ads: blocked (%s) — stopping until next sweep", exc)
+    logger.info("LinkedIn ads: %d new, %d jobs", handled, jobs_found)
     return jobs_found
+
+
+async def _handle(client, db, run_id, ad_id, scrapers, known_slugs, keep, out_queue,
+                  role) -> int:
+    """Open one ad and file it: a job on a scraped board, or a row for the ads tab."""
+    try:
+        ad = parse_detail(ad_id, await _get(client, f"{BASE}/detail/{ad_id}"))
+        link, job = None, None
+        for short in ad["short_links"]:
+            target = interstitial_target(await _get(client, short))
+            hit = board_of(target) if target else None
+            if not hit or hit[0] not in scrapers:
+                link = link or target
+                continue
+            board, slug = hit
+            token = known_slugs.get((board, slug), slug)
+            job = job_in(await scrapers[board].fetch_all(token), target)
+            link = target
+            if job:
+                break
+        verdict, kept = None, bool(job and keep(job))
+        if kept:
+            await asyncio.to_thread(db.insert_jobs, run_id, [job])
+            if out_queue is not None:
+                await out_queue.put((job.board_token, [job]))
+        elif not job:
+            verdict = classify(ad["text"], role)
+        await asyncio.to_thread(db.insert_ad, {
+            **ad, "run_id": run_id, "link": link,
+            "role": verdict[1] if verdict else None,
+            "job_id": job.job_id if job else None,
+        })
+        return int(kept)
+    except Blocked:
+        raise
+    except Exception:  # noqa: BLE001 — no row written, so the next sweep retries it
+        logger.warning("LinkedIn ad %s failed", ad_id, exc_info=True)
+        return 0
