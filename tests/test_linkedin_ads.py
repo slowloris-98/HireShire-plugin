@@ -111,3 +111,81 @@ def test_an_ad_linking_to_a_scraped_board_becomes_that_posting(tmp_path, monkeyp
     assert q.get_nowait() == ("Acme", [job])
     assert db.load_ads() == []                      # a job, so not on the ads tab
     assert asyncio.run(la.run(**kw)) == 0           # seen: the next sweep skips it
+
+
+def _sweep(tmp_path, handler, queries):
+    """One `run` over a fake LinkedIn; returns (jobs found, db, requested paths)."""
+    import asyncio
+
+    import httpx
+
+    seen = []
+
+    def record(r):
+        seen.append((r.url.path, r.url.params.get("keyword")))
+        return handler(r)
+
+    db = Database(tmp_path / "t.db")
+    client = httpx.AsyncClient(transport=httpx.MockTransport(record))
+    found = asyncio.run(la.run(client=client, db=db, run_id="r1", queries=queries,
+                               lookback_h=24, scrapers={}, known_slugs={},
+                               keep=lambda j: True, out_queue=None, role=la.AI_ROLE))
+    return found, db, seen
+
+
+_AD = '<p class="commentary__content">We are hiring an AI Engineer in Berlin</p>'
+
+
+def _page(ids, last=False, token="9-9999999999999"):
+    links = "".join(f'<a href="/ad-library/detail/{i}">v</a>' for i in ids)
+    meta = '{"isLastPage":true}' if last else '{"isLastPage":false,"paginationToken":"%s"}' % token
+    return f'{links}<code id="paginationMetadata"><!--{meta}--></code>'
+
+
+def test_a_block_mid_sweep_keeps_what_earlier_phrases_saved(tmp_path, monkeypatch):
+    import httpx
+
+    monkeypatch.setattr(la, "DELAY_S", 0)
+
+    def handler(r):
+        if r.url.path == "/ad-library/search":
+            if r.url.params["keyword"] == "two":
+                return httpx.Response(403)
+            return httpx.Response(200, text=_page(["1"], last=True))
+        return httpx.Response(200, text=_AD)
+
+    found, db, paths = _sweep(tmp_path, handler, ["one", "two", "three"])
+    assert found == 0 and db.ad_ids() == {"1"}
+    assert [a["ad_id"] for a in db.load_ads()] == ["1"]
+    assert ("/ad-library/search", "three") not in paths  # stopped at the block
+
+
+def test_a_dropped_connection_is_a_block_not_a_crash(tmp_path, monkeypatch):
+    import httpx
+
+    monkeypatch.setattr(la, "DELAY_S", 0)
+
+    def handler(r):
+        raise httpx.ConnectTimeout("dropped", request=r)
+
+    found, db, paths = _sweep(tmp_path, handler, ["one", "two"])
+    assert found == 0 and db.ad_ids() == set() and len(paths) == 1
+
+
+def test_paging_stops_at_ads_already_seen(tmp_path, monkeypatch):
+    import httpx
+
+    monkeypatch.setattr(la, "DELAY_S", 0)
+    monkeypatch.setattr(la, "token_ms", lambda t: 10**15)  # never older than the cutoff
+
+    def handler(r):
+        if r.url.path == "/ad-library/search":
+            return httpx.Response(200, text=_page(["1", "2"]))
+        if r.url.path == "/ad-library/searchPaginationFragment":
+            return httpx.Response(200, text=_page(["3"]))
+        return httpx.Response(200, text=_AD)
+
+    _, db, first = _sweep(tmp_path, handler, ["one"])
+    assert sum(p == "/ad-library/searchPaginationFragment" for p, _ in first) == la.MAX_PAGES - 1
+    _, _, second = _sweep(tmp_path, handler, ["one"])  # same db file: all seen now
+    assert second == [("/ad-library/search", "one")]

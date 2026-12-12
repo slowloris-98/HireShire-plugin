@@ -120,9 +120,19 @@
     "base": "https://jobs.justice.gov.uk/careers"
   },
   {
+    "token": "laplanduk",
+    "label": "LaplandUK",
+    "base": "https://laplanduk.avature.net/careersmarketplace"
+  },
+  {
     "token": "lenovo",
     "label": "Lenovo",
     "base": "https://jobs.lenovo.com/en_US/careers"
+  },
+  {
+    "token": "leonardcheshire",
+    "label": "Leonard Cheshire",
+    "base": "https://leonardcheshire.avature.net/en_GB/careersmarketplace"
   },
   {
     "token": "mantech",
@@ -160,14 +170,29 @@
     "base": "https://careers.radpartners.com/careersmarketplace"
   },
   {
+    "token": "radpartners-careers",
+    "label": "Company",
+    "base": "https://radpartners.avature.net/careers"
+  },
+  {
     "token": "recruitlink",
     "label": "Wong & Partners",
     "base": "https://recruitlink.avature.net/opportunitiesWong"
   },
   {
+    "token": "recruitlink-opportunitiesfenxun",
+    "label": "Fen Xun",
+    "base": "https://recruitlink.avature.net/en_US/opportunitiesFenXun"
+  },
+  {
     "token": "recruitlink-opportunitiesqt",
     "label": "Quisumbing Torres",
     "base": "https://recruitlink.avature.net/opportunitiesQT"
+  },
+  {
+    "token": "recruitlink-opportunitiestrenchrossi",
+    "label": "Trench Rossi Watanabe",
+    "base": "https://recruitlink.avature.net/en_US/opportunitiesTrenchRossi"
   },
   {
     "token": "regis",

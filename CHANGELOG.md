@@ -4,6 +4,18 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.39.1] — 2026-12-11
+
+### Fixed
+
+- **The LinkedIn ad search no longer gets your machine blocked and comes back
+  empty.** In 0.39.0 it made dozens of quick requests per sweep. LinkedIn then refused
+  connections, and a single refusal threw away everything the sweep had found, so no
+  ad was ever saved. Now it waits 12 seconds between requests and stops reading results
+  once it reaches ads it has already seen, so a later sweep usually needs one page per
+  phrase. When LinkedIn refuses anyway, it stops until the next sweep and keeps what it
+  found. Each sweep now writes a start and an end line for the ad search to its log.
+
 ## [0.39.0] — 2026-12-10
 
 ### Added

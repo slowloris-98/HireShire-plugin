@@ -24,3 +24,14 @@ naukri api
 
 Debug:
 monitor dies after 2 hours. we need a system that can run for long sessions like 24 hrs - git bash
+
+
+
+
+Research as a benchmark:
+
+1. Literature search on arxiv if something exists.
+2. Technical blogs and notes from companies like likedin / indeed to understand there job recommendation system and then compare those on the scraped jobs
+
+
+what other research things can I implement using this jobs data?

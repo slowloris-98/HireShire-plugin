@@ -205,4 +205,5 @@ environment variables set, everything falls back to `./data/`. Note that this is
 python scraper.py                     # sweep the boards
 python matcher.py                     # score the latest scrape
 python orchestrate.py --once          # both, end to end
+python scripts/discover_all.py --crawls 1 --write   # find new slugs for every board (drop --write for a dry run)
 ```
