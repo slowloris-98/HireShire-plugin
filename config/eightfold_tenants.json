@@ -1,9 +1,27 @@
 [
   {
+    "token": "aarp",
+    "label": "AARP",
+    "base": "https://aarp.eightfold.ai",
+    "domain": "aarp.org"
+  },
+  {
+    "token": "al-ghurair",
+    "label": "Careers at",
+    "base": "https://al-ghurair.eightfold.ai",
+    "domain": "al-ghurair.com"
+  },
+  {
     "token": "amdocs",
     "label": "Amdocs",
     "base": "https://amdocs.eightfold.ai",
     "domain": "amdocs.com"
+  },
+  {
+    "token": "arcadis",
+    "label": "Arcadis",
+    "base": "https://arcadis.eightfold.ai",
+    "domain": "arcadis.com"
   },
   {
     "token": "ascendion",
@@ -24,6 +42,12 @@
     "domain": "atb.com"
   },
   {
+    "token": "autodesk",
+    "label": "Autodesk",
+    "base": "https://autodesk.eightfold.ai",
+    "domain": "autodesk.com"
+  },
+  {
     "token": "bms",
     "label": "Bristol Myers Squibb",
     "base": "https://bms.eightfold.ai",
@@ -34,6 +58,12 @@
     "label": "Boston Scientific",
     "base": "https://bostonscientific.eightfold.ai",
     "domain": "bostonscientific.com"
+  },
+  {
+    "token": "caci",
+    "label": "CACI",
+    "base": "https://caci.eightfold.ai",
+    "domain": "caci.com"
   },
   {
     "token": "ccep",
@@ -64,6 +94,12 @@
     "label": "Deloitte",
     "base": "https://deloitte.eightfold.ai",
     "domain": "deloitte.de"
+  },
+  {
+    "token": "dsm",
+    "label": "dsm-firmenich",
+    "base": "https://dsm.eightfold.ai",
+    "domain": "dsm.com"
   },
   {
     "token": "eaton",
@@ -130,6 +166,12 @@
     "label": "johndeere",
     "base": "https://johndeere.eightfold.ai",
     "domain": "johndeere.com"
+  },
+  {
+    "token": "kraftheinz-eightfold",
+    "label": "Kraft Heinz Careers \u2013 Explore Careers. We\u2019re growing greatness.",
+    "base": "https://kraftheinz.eightfold.ai",
+    "domain": "kraftheinz.com"
   },
   {
     "token": "lamresearch",
@@ -204,6 +246,12 @@
     "domain": "plexus.com"
   },
   {
+    "token": "puertoricogov",
+    "label": "OATRH",
+    "base": "https://puertoricogov.eightfold.ai",
+    "domain": "puertoricogov.com"
+  },
+  {
     "token": "ralliant",
     "label": "ralliant",
     "base": "https://ralliant.eightfold.ai",
@@ -222,6 +270,12 @@
     "domain": "starbucks.com"
   },
   {
+    "token": "stmicroelectronics",
+    "label": "STMicroelectronics",
+    "base": "https://stmicroelectronics.eightfold.ai",
+    "domain": "stmicroelectronics.com"
+  },
+  {
     "token": "telekom-growthhub",
     "label": "Deutsche Telekom",
     "base": "https://telekom-growthhub.eightfold.ai",
@@ -234,10 +288,22 @@
     "domain": "trinet.com"
   },
   {
+    "token": "twilio-eightfold",
+    "label": "Twilio",
+    "base": "https://twilio.eightfold.ai",
+    "domain": "twilio.com"
+  },
+  {
     "token": "ukg",
     "label": "UKG",
     "base": "https://apply.ukg.com",
     "domain": "ukg.com"
+  },
+  {
+    "token": "usaa",
+    "label": "USAA",
+    "base": "https://usaa.eightfold.ai",
+    "domain": "usaa.com"
   },
   {
     "token": "vialto",
@@ -250,5 +316,11 @@
     "label": "Vodafone",
     "base": "https://vodafone.eightfold.ai",
     "domain": "vodafone.com"
+  },
+  {
+    "token": "whirlpool",
+    "label": "Whirlpool Corporation",
+    "base": "https://whirlpool.eightfold.ai",
+    "domain": "whirlpool.com"
   }
 ]
