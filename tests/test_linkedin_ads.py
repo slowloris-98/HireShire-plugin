@@ -74,6 +74,20 @@ def test_ads_are_stored_once_and_shown_per_scope(tmp_path):
     assert "Nothing yet." in overview._ads_section([])
 
 
+def test_ads_show_a_brief_summary_newest_run_first(tmp_path):
+    db = Database(tmp_path / "t.db")
+    for ad_id, ran in [("old", "Ran from Dec 1, 2026 to Dec 9, 2026"), ("undated", ""),
+                       ("new", "Ran from Dec 12, 2026 to Dec 13, 2026"),
+                       ("mid", "Ran from Dec 8, 2026 to Dec 12, 2026")]:
+        db.insert_ad({"ad_id": ad_id, "run_id": "r1", "ran": ran, "role": "AI Engineer",
+                      "text": "We are hiring " + "word " * 80 + "TAIL", "url": "https://x/" + ad_id})
+    ads = db.load_ads()
+    assert [a["ad_id"] for a in ads] == ["new", "mid", "old", "undated"]
+    html = overview._ads_section(ads)
+    assert "We are hiring word" in html and "…" in html and "TAIL" not in html
+    assert "View ad →" in html
+
+
 def test_an_ad_linking_to_a_scraped_board_becomes_that_posting(tmp_path, monkeypatch):
     import asyncio
     from datetime import datetime, timezone

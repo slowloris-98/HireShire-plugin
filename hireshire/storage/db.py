@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import sqlite3
 import threading
@@ -316,6 +317,12 @@ CREATE INDEX IF NOT EXISTS idx_postings_first_run  ON {table}(first_run_id);
 CREATE INDEX IF NOT EXISTS idx_postings_scored_run ON {table}(scored_run_id);
 CREATE INDEX IF NOT EXISTS idx_postings_shortlist  ON {table}(shortlisted, scored_at);
 """
+
+
+def _ran_from(ran: str | None) -> datetime:
+    """Start date of an ad's "Ran from Dec 8, 2026 to ..." text; undated sorts last."""
+    m = re.search(r"[A-Z][a-z]{2} \d{1,2}, \d{4}", ran or "")
+    return datetime.strptime(m.group(0), "%b %d, %Y") if m else datetime.min
 
 
 def now_iso() -> str:
@@ -1834,7 +1841,9 @@ class Database:
         with self._lock:
             cur = self._conn.execute(sql + " ORDER BY found_at DESC, ad_id DESC", args)
             cols = [c[0] for c in cur.description]
-            return [dict(zip(cols, r)) for r in cur.fetchall()]
+            rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+        rows.sort(key=lambda a: _ran_from(a["ran"]), reverse=True)  # stable: undated keep found_at order
+        return rows
 
     def record_companies(self, run_id: str, companies: list[dict]) -> None:
         """Bulk-insert many `run_companies` rows in one transaction. No-op if empty.

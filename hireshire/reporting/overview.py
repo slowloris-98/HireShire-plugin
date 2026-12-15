@@ -624,6 +624,11 @@ def _accordion(key: str, label: str, jobs: list[dict], total: int,
     )
 
 
+def _brief(text: str, n: int = 240) -> str:
+    t = " ".join(text.split())
+    return t if len(t) <= n else t[:n].rsplit(" ", 1)[0] + "…"
+
+
 def _ads_section(ads: list[dict]) -> str:
     """LinkedIn ads that hire for the user's roles but link to no scrapable job.
 
@@ -643,7 +648,7 @@ def _ads_section(ads: list[dict]) -> str:
         f'<span>{e(ad.get("role") or "")}</span> '
         f'<span class="job-sub">{e(ad.get("advertiser") or "")}'
         f'{" · " + e(ad["ran"]) if ad.get("ran") else ""}</span></summary>'
-        f'<p style="white-space:pre-wrap">{e(ad.get("text") or "")}</p>'
+        f'<p>{e(_brief(ad.get("text") or ""))}</p>'
         f'<p><a href="{e(ad.get("url") or "")}" target="_blank" rel="noopener">View ad →</a>'
         + (f' · <a href="{e(ad["link"])}" target="_blank" rel="noopener">Ad link →</a>'
            if ad.get("link") else "")
