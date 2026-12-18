@@ -4,6 +4,14 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.39.2] — 2026-12-18
+
+### Changed
+
+- **The LinkedIn ads section is easier to scan.** Each ad now shows a short summary
+  with links to the ad and where it points, instead of its full text. Ads are listed
+  by the date they started running, newest first, and ads without a date come last.
+
 ## [0.39.1] — 2026-12-11
 
 ### Fixed

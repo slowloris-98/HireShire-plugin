@@ -1,8 +1,5 @@
-
-1. Cover letter only where it is a required field
-    - When writting cover letters / answers take a look at current date and the dates in the resume, 
-    so that the answer says if finished masters already or still pursuing instead of assuming
-2. Humanization of the application answers, remove hyphens, semi colans, etc.
+1. Linkedin ad - no content in the dashboard only a brief summary with links
+    - sorting my newest first if not already
 
 3. Rollup for db, logs and daily/hourly dashboard balooning. DB can remain the source of truth.
 
