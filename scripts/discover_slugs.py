@@ -42,6 +42,7 @@ changes, so the cache never goes stale.
     python scripts/discover_slugs.py                      # dry run: report only
     python scripts/discover_slugs.py --write              # merge into config/
     python scripts/discover_slugs.py --boards ashby --crawls 1
+    python scripts/discover_slugs.py --refresh-dead --write  # recompute greenhouse_dead_slugs.json
     python scripts/discover_slugs.py --extra lever=../job-board-aggregator/data/lever_companies.json
 """
 
@@ -62,8 +63,11 @@ import httpx
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from hireshire import paths  # noqa: E402
+from hireshire.config import GREENHOUSE_DEAD_FILENAME  # noqa: E402
 from hireshire.http_client import build_client, make_retry_decorator  # noqa: E402
+from hireshire.rate_limit import RateLimiter  # noqa: E402
 from hireshire.scrapers import ashby, gem, greenhouse, lever, pinpoint, rippling  # noqa: E402
+from hireshire.scrapers.exceptions import SlugNotFoundError  # noqa: E402
 
 INDEX = "https://index.commoncrawl.org"
 DEFAULT_CACHE = Path(__file__).resolve().parent.parent / "analysis" / "cache" / "commoncrawl"
@@ -362,6 +366,70 @@ def merge(path: Path, admitted: set[str]) -> int:
     return added
 
 
+# --- Greenhouse dead slugs ------------------------------------------------------
+#
+# Greenhouse counts 404s against its 500-a-minute quota, so the sweep skips the slugs
+# listed in GREENHOUSE_DEAD_FILENAME. This is the only writer of that list, and it
+# recomputes it whole from a fresh check of every shipped slug: a slug that answers
+# again comes off, and one whose check failed for another reason keeps its state.
+
+DEAD_MAX_SHARE = 0.6  # more 404s than this is an outage, not dead boards; normal is ~33%
+
+
+def recompute_dead(current: set[str], results: dict[str, str]) -> set[str]:
+    """`results` maps slug -> `not_found` | `alive` | `unknown`."""
+    return {s for s, k in results.items() if k == "not_found" or (k == "unknown" and s in current)}
+
+
+def write_list(path: Path, slugs: set[str], newline: str) -> None:
+    path.write_bytes((json.dumps(sorted(slugs), indent=2).replace("\n", newline) + newline).encode("utf-8"))
+
+
+async def refresh_dead(write: bool, concurrency: int = 20) -> int:
+    shipped_path = paths.SHIPPED_CONFIG / BOARDS["greenhouse"].filename
+    dead_path = paths.SHIPPED_CONFIG / GREENHOUSE_DEAD_FILENAME
+    slugs = read_list(shipped_path)
+    current = set(read_list(dead_path)) if dead_path.exists() else set()
+    done = 0
+
+    async with build_client(30) as client:
+        # The scraper's own 429 handling paces this to the quota (~19 min for 9.5k slugs).
+        scraper = greenhouse.GreenhouseScraper(client, RateLimiter(concurrency, 0.0), fetch_questions=False)
+
+        async def one(slug: str) -> tuple[str, str]:
+            nonlocal done
+            try:
+                await scraper.fetch_all(slug)
+                kind = "alive"
+            except SlugNotFoundError:
+                kind = "not_found"
+            except Exception:  # noqa: BLE001 - timeout, block, 5xx: no evidence either way
+                kind = "unknown"
+            done += 1
+            if done % 1000 == 0:
+                print(f"  checked {done}/{len(slugs)}", flush=True)
+            return slug, kind
+
+        results = dict(await asyncio.gather(*(one(s) for s in slugs)))
+
+    new = recompute_dead(current, results)
+    counts = {k: sum(v == k for v in results.values()) for k in ("alive", "not_found", "unknown")}
+    print(f"\ngreenhouse: {len(slugs)} checked — {counts['alive']} answered, "
+          f"{counts['not_found']} not found, {counts['unknown']} unverified")
+    print(f"  dead list: {len(current)} -> {len(new)} "
+          f"({len(new - current)} added, {len(current - new)} came back)")
+    if counts["not_found"] > DEAD_MAX_SHARE * len(slugs):
+        print(f"  refusing to write: over {DEAD_MAX_SHARE:.0%} not found looks like an outage")
+        return 1
+    if write:
+        raw = shipped_path.read_bytes().decode("utf-8")
+        write_list(dead_path, new, "\r\n" if "\r\n" in raw else "\n")
+        print(f"  wrote {len(new)} to {dead_path.name}")
+    else:
+        print("\nDry run: nothing written. Pass --write to replace the dead list.")
+    return 0
+
+
 # --- CLI ------------------------------------------------------------------------
 
 
@@ -446,7 +514,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--concurrency", type=int, default=8)
     parser.add_argument("--cdx-attempts", type=int, default=6)
     parser.add_argument("--cache-dir", default=str(DEFAULT_CACHE))
-    return asyncio.run(run(parser.parse_args(argv)))
+    parser.add_argument("--refresh-dead", action="store_true",
+                        help="re-check every shipped Greenhouse slug and recompute its dead list")
+    args = parser.parse_args(argv)
+    if args.refresh_dead:
+        return asyncio.run(refresh_dead(args.write))
+    return asyncio.run(run(args))
 
 
 if __name__ == "__main__":

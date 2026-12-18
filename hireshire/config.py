@@ -223,6 +223,9 @@ class AppConfig(BaseModel):
         return [c for c in self.companies if c.oracle_token]
 
 
+GREENHOUSE_DEAD_FILENAME = "greenhouse_dead_slugs.json"
+
+
 def _read_slugs(path: Path | None) -> list[str]:
     """Read a flat JSON array of slugs. `None` means the board is disabled and
     the file is never opened; a missing file is tolerated the same way."""
@@ -246,8 +249,12 @@ def _load_companies_from_jsons(
     companies: list[CompanyConfig] = []
     for slug in _read_slugs(ashby_path):
         companies.append(CompanyConfig(name=slug, ashby_token=slug))
+    # Shipped by `discover_slugs.py --refresh-dead`, which also removes slugs that come
+    # back; the sweep never writes it. 404s now cost Greenhouse rate-limit quota.
+    dead = set(_read_slugs(greenhouse_path.parent / GREENHOUSE_DEAD_FILENAME)) if greenhouse_path else set()
     for slug in _read_slugs(greenhouse_path):
-        companies.append(CompanyConfig(name=slug, greenhouse_token=slug))
+        if slug not in dead:
+            companies.append(CompanyConfig(name=slug, greenhouse_token=slug))
     for slug in _read_slugs(lever_path):
         companies.append(CompanyConfig(name=slug, lever_token=slug))
     for slug in _read_slugs(gem_path):

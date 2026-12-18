@@ -290,10 +290,12 @@ def test_merge_with_nothing_new_leaves_the_file_untouched(tmp_path):
 
 
 def test_nothing_in_the_tool_removes_a_slug():
-    # The add-only rule is structural: the merge is a union, and no other code
-    # path writes a list. A change that introduces removal must remove this test.
+    # The add-only rule is structural: the merge is a union, and the only other
+    # writer is the Greenhouse dead list, a separate file recomputed whole. A change
+    # that removes slugs from a company list must remove this test.
     source = (paths.ROOT / "scripts" / "discover_slugs.py").read_text(encoding="utf-8")
-    assert source.count("write_bytes(") == 1
+    assert source.count("write_bytes(") == 2
+    assert re.findall(r"write_list\((\w+)", source) == ["path", "dead_path"]  # def, one call
     assert "set(existing) | admitted" in source
     assert not re.search(r"\.(remove|discard)\(", source)
 

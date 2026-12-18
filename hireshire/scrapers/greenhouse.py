@@ -4,6 +4,7 @@ import asyncio
 import html
 import logging
 import random
+import time
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -14,11 +15,18 @@ from hireshire.http_client import make_retry_decorator
 from hireshire.models.job import ApplicationQuestion, Department, Job, Location, Office
 from hireshire.rate_limit import RateLimiter
 from hireshire.scrapers.base import AbstractScraper
-from hireshire.scrapers.exceptions import SlugNotFoundError
+from hireshire.scrapers.exceptions import BoardBlockedError, SlugNotFoundError
 
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://boards-api.greenhouse.io/v1/boards"
+
+# Greenhouse caps each IP at 500 requests per fixed one-minute window, 404s included,
+# and sends no Retry-After (measured Dec 2026). A 429 closes the gate for every worker;
+# one probe re-asks every PROBE_S until the window reopens, and after GIVE_UP_S of
+# nothing but 429 the rest of the run's boards are deferred as blocked.
+PROBE_S = 5.0
+GIVE_UP_S = 300.0
 
 
 def _parse_location(raw: dict | str) -> Location:
@@ -122,6 +130,10 @@ class GreenhouseScraper(AbstractScraper):
         self._detail_concurrency = max(1, detail_concurrency)
         self._detail_jitter_s = max(0.0, detail_jitter_s)
         self._fetch_questions = fetch_questions
+        self._window_open = asyncio.Event()
+        self._window_open.set()
+        self._probe_lock = asyncio.Lock()
+        self._gave_up = False
 
     async def fetch_all(self, board_token: str) -> list[Job]:
         list_entries = await self._fetch_all_pages(board_token)
@@ -189,10 +201,43 @@ class GreenhouseScraper(AbstractScraper):
         async def _do_get():
             async with self._limiter:
                 response = await self._client.get(url)
+            # A 429 is returned, not raised: retrying it inside the closed window is waste.
+            if response.status_code != 429:
                 response.raise_for_status()
-                return response
+            return response
 
-        return await _do_get()
+        while True:
+            if self._gave_up:
+                token = url[len(BASE_URL) + 1:].split("/")[0]
+                raise BoardBlockedError("greenhouse", token, 429)
+            await self._window_open.wait()
+            response = await _do_get()
+            if response.status_code != 429:
+                return response
+            await self._wait_for_window(url)
+
+    async def _wait_for_window(self, url: str) -> None:
+        self._window_open.clear()
+        async with self._probe_lock:
+            if self._window_open.is_set() or self._gave_up:
+                return  # another worker already waited it out
+            logger.info("Greenhouse rate limit reached; waiting for the window to reopen")
+            start = time.monotonic()
+            while time.monotonic() - start < GIVE_UP_S:
+                await asyncio.sleep(PROBE_S)
+                try:
+                    async with self._limiter:
+                        status = (await self._client.get(url)).status_code
+                except httpx.HTTPError:
+                    continue
+                if status != 429:
+                    logger.info("Greenhouse rate limit window reopened after %.0fs", time.monotonic() - start)
+                    self._window_open.set()
+                    return
+            logger.warning("Greenhouse still rate limited after %.0fs; deferring its remaining "
+                           "boards to the next sweep", GIVE_UP_S)
+            self._gave_up = True
+            self._window_open.set()
 
 
 def _parse_next_link(link_header: str) -> Optional[str]:

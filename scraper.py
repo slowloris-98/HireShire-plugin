@@ -46,7 +46,8 @@ logger = logging.getLogger(__name__)
 console = Console()
 
 # There is deliberately NO skip list. Every slug in an enabled board's file is
-# tried on every run, whatever happened to it last time.
+# tried on every run, whatever happened to it last time. (Greenhouse's shipped
+# dead list is the one exception, filtered in config.py; see boards-and-locations.md.)
 #
 # This reverses a seed-plus-delta scheme (a curated `bad_slugs.json` in ROOT plus
 # `user_bad_slugs.json` / `user_recovered_slugs.json` deltas in DATA) and the
