@@ -4,6 +4,14 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.40.1] — 2026-12-18
+
+### Fixed
+
+- **No more BeautifulSoup warning in the sweep's output.** A job whose description was
+  just a link printed a multi-line `MarkupResemblesLocatorWarning`. The description was
+  always kept; the warning is now silenced.
+
 ## [0.40.0] — 2026-12-18
 
 ### Added
