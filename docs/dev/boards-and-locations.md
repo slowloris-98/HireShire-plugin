@@ -93,6 +93,16 @@ Consequences already worked out, which should not be re-derived:
   the Oracle rule. Six crawls gave ~170 candidates and 133 admitted; the crawl misses
   many tenants, so `--extra pinpoint=<file>` is the way to add known ones.
 
+- **Rippling (`api.rippling.com/platform/api/ats/v1/board/<slug>/jobs`) is a list->detail
+  board** in `DETAIL_SOURCES`: the list is one unpaged GET with no description and no
+  date, so `updated_at` is the scrape time until `fetch_detail` reads `createdOn`. The list
+  **repeats a job once per location under one `uuid`**; rows are merged and their locations
+  joined, or the store's key would keep only the last. The description is a dict of HTML
+  sections, `role` placed before the `company` boilerplate for the reranker. Board URLs
+  may carry a locale (`/en-US/<slug>/...`), which discovery skips. Rollout is
+  `_PRE_RIPPLING_DEFAULTS` (the seven defaults before it), applied last. One crawl gave
+  453 candidates and 409 admitted.
+
 - **Oracle Recruiting Cloud employers are rows in `config/oracle_companies.json`, grown
   only by `scripts/discover_oracle.py`** (add-only, the sibling of
   `discover_eightfold.py`). `hireshire/oracle_tenants.py` is the only reader. Five

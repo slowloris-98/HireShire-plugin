@@ -19,6 +19,7 @@ class CompanyConfig(BaseModel):
     ashby_token: Optional[str] = None
     gem_token: Optional[str] = None
     pinpoint_token: Optional[str] = None
+    rippling_token: Optional[str] = None
     bamboohr_token: Optional[str] = None
     workday_token: Optional[str] = None
     # Single-tenant career portals (Amazon/Apple/Google/Intuit/Meta/Microsoft). The
@@ -48,6 +49,8 @@ _DEFAULT_RATE_LIMITS = {
     "gem": RateLimitConfig(concurrency=8, min_interval_s=0.0),
     # One host per employer (<slug>.pinpointhq.com), one GET each; no published limit.
     "pinpoint": RateLimitConfig(concurrency=8, min_interval_s=0.0),
+    # One shared API host (api.rippling.com), one GET per employer; no published limit.
+    "rippling": RateLimitConfig(concurrency=8, min_interval_s=0.0),
     "bamboohr": RateLimitConfig(concurrency=6, min_interval_s=0.0),
     "workday": RateLimitConfig(concurrency=8, min_interval_s=0.0),
     # Only 3 companies, all big-tech portals with no published limits — stay polite.
@@ -67,6 +70,7 @@ _DEFAULT_COMPANY_CONCURRENCY = {
     "ashby": 4,
     "gem": 6,
     "pinpoint": 6,
+    "rippling": 6,
     "bamboohr": 5,
     "workday": 5,
     "direct": 6,
@@ -115,7 +119,7 @@ class ScraperSettings(BaseModel):
     # two requests per company) are the two biggest lists and dominate run time,
     # so they are opt-in. A disabled board's slug file is never even read.
     enabled_platforms: list[str] = Field(
-        default_factory=lambda: ["greenhouse", "ashby", "lever", "gem", "direct", "oracle", "pinpoint"]
+        default_factory=lambda: ["greenhouse", "ashby", "lever", "gem", "direct", "oracle", "pinpoint", "rippling"]
     )
 
     # Per-source throttling. Overridable via `settings.rate_limits` in config/scraper.yaml
@@ -199,6 +203,10 @@ class AppConfig(BaseModel):
         return [c for c in self.companies if c.pinpoint_token]
 
     @property
+    def rippling_companies(self) -> list[CompanyConfig]:
+        return [c for c in self.companies if c.rippling_token]
+
+    @property
     def bamboohr_companies(self) -> list[CompanyConfig]:
         return [c for c in self.companies if c.bamboohr_token]
 
@@ -233,6 +241,7 @@ def _load_companies_from_jsons(
     gem_path: Path | None = None,
     oracle_path: Path | None = None,
     pinpoint_path: Path | None = None,
+    rippling_path: Path | None = None,
 ) -> list[CompanyConfig]:
     companies: list[CompanyConfig] = []
     for slug in _read_slugs(ashby_path):
@@ -245,6 +254,8 @@ def _load_companies_from_jsons(
         companies.append(CompanyConfig(name=slug, gem_token=slug))
     for slug in _read_slugs(pinpoint_path):
         companies.append(CompanyConfig(name=slug, pinpoint_token=slug))
+    for slug in _read_slugs(rippling_path):
+        companies.append(CompanyConfig(name=slug, rippling_token=slug))
     for slug in _read_slugs(bamboohr_path):
         companies.append(CompanyConfig(name=slug, bamboohr_token=slug))
     for slug in _read_slugs(workday_path):
@@ -286,6 +297,8 @@ _PRE_ORACLE_DEFAULTS = frozenset({"greenhouse", "ashby", "lever", "gem", "direct
 # And for Pinpoint (0.36.0), baselined on the six defaults before it; applied last, so
 # an older untrimmed install gains every board added since. Same price as above.
 _PRE_PINPOINT_DEFAULTS = frozenset({"greenhouse", "ashby", "lever", "gem", "direct", "oracle"})
+# And for Rippling (0.40.0), baselined on the seven defaults before it; applied last.
+_PRE_RIPPLING_DEFAULTS = _PRE_PINPOINT_DEFAULTS | {"pinpoint"}
 
 
 def _with_new_defaults(platforms: list[str]) -> list[str]:
@@ -295,6 +308,8 @@ def _with_new_defaults(platforms: list[str]) -> list[str]:
         platforms = [*platforms, "oracle"]
     if "pinpoint" not in platforms and _PRE_PINPOINT_DEFAULTS <= set(platforms):
         platforms = [*platforms, "pinpoint"]
+    if "rippling" not in platforms and _PRE_RIPPLING_DEFAULTS <= set(platforms):
+        platforms = [*platforms, "rippling"]
     return platforms
 
 
@@ -323,6 +338,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         gem_path=_p("gem", "gem_companies.json"),
         oracle_path=_p("oracle", oracle_tenants.FILENAME),
         pinpoint_path=_p("pinpoint", "pinpoint_companies.json"),
+        rippling_path=_p("rippling", "rippling_companies.json"),
     )
     excluded = {c.strip().casefold() for c in settings.exclude_companies}
     companies = [c for c in companies if c.name.casefold() not in excluded]

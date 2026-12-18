@@ -4,6 +4,15 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.40.0] — 2026-12-18
+
+### Added
+
+- **Rippling job boards are swept.** 410 employers on Rippling's applicant tracker
+  (`ats.rippling.com`) are now in the default sweep, including on existing installs that
+  kept the default boards. Descriptions are fetched only for jobs that pass the free
+  filters, as with Oracle and BambooHR.
+
 ## [0.39.2] — 2026-12-18
 
 ### Changed
