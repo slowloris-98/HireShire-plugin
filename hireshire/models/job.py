@@ -3,8 +3,13 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Optional
 
-from bs4 import BeautifulSoup
+import warnings
+
+from bs4 import BeautifulSoup, MarkupResemblesLocatorWarning
 from pydantic import BaseModel, HttpUrl, field_validator
+
+# Some boards ship a bare URL as the description; parsing it as text is correct.
+warnings.filterwarnings("ignore", category=MarkupResemblesLocatorWarning)
 
 
 class Location(BaseModel):
