@@ -32,3 +32,18 @@ Research as a benchmark:
 
 
 what other research things can I implement using this jobs data?
+
+
+
+
+1. will 429 stop if we skip the incorrect job boards, as our request count will reduce?
+2. 
+
+
+Now plan to implement a fix for this greenhouse rate limit:
+
+1. We want to skip the 404 slugs now that it counts, we might already have the logic underneath just disabled for now. Check for all the current greenhouse slug list and the update/create the 404 list which can be skipped during scrapping
+2. For rate limiting hit 429 fast and then wait for the window to complete and hit again, until all slugs are done
+
+Take into consideration that during the scrapping phase we are also scrapping other boards so it is fine if we sit ideal for greenhouse to refill.
+

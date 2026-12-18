@@ -4,6 +4,19 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.41.0] — 2026-12-18
+
+### Fixed
+
+- **Greenhouse boards are no longer lost to rate limiting.** Since Dec 14 Greenhouse
+  allows 500 requests a minute per IP, and about 1,900 Greenhouse boards were failing
+  every sweep. The sweep now waits for the limit to reset and carries on, so every
+  board is fetched; if Greenhouse stays blocked for 5 minutes, the rest are retried
+  next sweep. The other boards keep scraping while it waits.
+- **Greenhouse slugs with no board are skipped**, since they used up the same limit.
+  The list is rebuilt from a fresh check each release, so a company that comes back
+  is picked up again.
+
 ## [0.40.1] — 2026-12-18
 
 ### Fixed

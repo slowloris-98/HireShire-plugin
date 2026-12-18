@@ -110,7 +110,12 @@ without reading its file in `docs/dev/` first.
   the only expiry; `apply_deferred_at` is a timestamp and must never become a count.
 
 **Slugs and boards** (`boards-and-locations.md`)
-- **No dead-slug skip list**, no seed-plus-delta scheme. A 404 is a deferral.
+- **No dead-slug skip list**, no seed-plus-delta scheme. A 404 is a deferral. One
+  exception: Greenhouse's shipped `greenhouse_dead_slugs.json`, written only by
+  `discover_slugs.py --refresh-dead` (recomputed whole, so comebacks drop off); the
+  sweep never writes it.
+- Greenhouse 429 means wait for the window (`GreenhouseScraper._wait_for_window`);
+  5 minutes of nothing but 429 defers the rest of the run as `blocked`.
 - Slug/tenant lists grow only via the `discover_*.py` tools, which only add.
 - Do not drop Common Crawl's page-completeness check because the status was 200.
 - A board that must reach existing installs needs a `config._with_new_defaults` rule.

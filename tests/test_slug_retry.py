@@ -6,7 +6,9 @@ to be here (`config/bad_slugs.json` in ROOT, `user_bad_slugs.json` /
 re-checked during one, so it could only grow: a slug that 404'd through a transient
 outage was skipped on every future sweep, and the only road back was a terminal
 command. These tests pin both halves of the replacement — a 404 is contained to the
-one company, and it is still tried on the next run.
+one company, and it is still tried on the next run. (Greenhouse's shipped dead list,
+written only by `discover_slugs.py --refresh-dead`, is the one exception and is
+tested in test_greenhouse_rate_limit.py.)
 """
 from __future__ import annotations
 

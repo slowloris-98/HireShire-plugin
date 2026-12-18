@@ -29,6 +29,27 @@ Consequences already worked out, which should not be re-derived:
   want re-checked. That is the same rule as `_RETRYABLE_SKIP_REASONS` below: a 404 on
   one sweep is a deferral, not a verdict, and the two must not be confused.
 
+  **The one exception is Greenhouse, and it exists because 404s started costing
+  money.** From 2026-12-14 Greenhouse caps each IP at **500 requests per fixed
+  one-minute window**, 404s included, with no `Retry-After`; measured from two IPs, so
+  it is a general rule, not a block on one user. About a third of the shipped slugs
+  only ever 404, so they spent a third of the quota. `config/greenhouse_dead_slugs.json`
+  is skipped at load time and differs from the removed scheme on every count that hurt:
+  it lives in ROOT only (no DATA delta the user must prune), the sweep never writes it,
+  and `discover_slugs.py --refresh-dead` **recomputes it whole** from a fresh check of
+  every shipped slug, so a slug that answers again comes off at the next refresh and a
+  check that failed for another reason keeps its old state. It refuses to write when
+  over 60% of slugs 404 (normal is ~33%), which is an outage, not dead boards. The
+  remaining cost is that a dead-listed company that returns waits for the next
+  refresh and release; that was accepted against ~3,000 wasted requests a sweep.
+
+  The quota itself is handled in `GreenhouseScraper._get`: a 429 is returned, not
+  retried (tenacity's 1-4 s backoff lands inside the same closed minute, which is how
+  ~1,900 boards a run failed), one probe re-asks every `PROBE_S` while every worker
+  waits on the gate, and after `GIVE_UP_S` the rest of the run is `blocked`, a
+  deferral. Workers stay at 50: bursting to the quota then idling is intended, since
+  the other boards scrape in parallel.
+
   `scraper.exclude_companies` is **not** that list coming back. It is written only by
   the user (via `setup_cli set scraper`), never grows on its own, and lives in DATA's
   `scraper.yaml`. `load_config` drops every company whose `CompanyConfig.name` matches,
