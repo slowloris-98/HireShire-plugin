@@ -1,4 +1,4 @@
-"""Add new Greenhouse, Lever, Ashby, Gem and Pinpoint slugs to the shipped lists, from Common Crawl.
+"""Add new Greenhouse, Lever, Ashby, Gem, Pinpoint and Rippling slugs to the shipped lists, from Common Crawl.
 
 A maintenance tool, never run by the engine. The `config/*_companies.json` lists
 only grow when someone runs this before a release; users receive the result with
@@ -63,7 +63,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from hireshire import paths  # noqa: E402
 from hireshire.http_client import build_client, make_retry_decorator  # noqa: E402
-from hireshire.scrapers import ashby, gem, greenhouse, lever, pinpoint  # noqa: E402
+from hireshire.scrapers import ashby, gem, greenhouse, lever, pinpoint, rippling  # noqa: E402
 
 INDEX = "https://index.commoncrawl.org"
 DEFAULT_CACHE = Path(__file__).resolve().parent.parent / "analysis" / "cache" / "commoncrawl"
@@ -142,7 +142,15 @@ BOARDS: dict[str, Board] = {
         pinpoint.board_url,
         slug_in_host=True,
     ),
+    "rippling": Board(
+        "rippling", "rippling_companies.json",
+        ("ats.rippling.com",),
+        rippling.board_url,
+    ),
 }
+
+# Rippling prefixes some board URLs with a locale: ats.rippling.com/en-US/<slug>/jobs.
+_LOCALE = re.compile(r"[a-z]{2}-[a-z]{2}", re.I)
 
 
 def normalise(raw: str) -> str | None:
@@ -165,6 +173,8 @@ def slug_from_url(board: Board, url: str) -> str | None:
     if host not in board.hosts:
         return None
     segments = [s for s in parts.path.split("/") if s]
+    if host == "ats.rippling.com" and segments and _LOCALE.fullmatch(segments[0]):
+        segments = segments[1:]
     if not segments:
         return None
     if segments[0].lower() == "embed":

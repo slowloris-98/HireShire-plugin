@@ -119,10 +119,11 @@ engineering.
 | Direct portals | 52 | ✓ |
 | Oracle Recruiting Cloud | 301 | ✓ |
 | Pinpoint | 134 | ✓ |
+| Rippling | 410 | ✓ |
 | Avature | 48 | ✓ |
-| **Total** | **43,557** | **19,357** |
+| **Total** | **43,967** | **19,767** |
 
-**The default sweep is 19,357 of these** — Greenhouse, Ashby, Lever, Gem, Pinpoint, Oracle Recruiting
+**The default sweep is 19,767 of these** — Greenhouse, Ashby, Lever, Gem, Pinpoint, Rippling, Oracle Recruiting
 Cloud and the direct portals (Amazon, Apple, Applied Materials, Google, Intuit, Lumen, Meta, Microsoft, Qualcomm, Rivian, which post outside the big
 platforms, plus 42 more Eightfold career sites listed in `config/eightfold_tenants.json` and
 the Avature career sites listed in `config/avature_tenants.json`). Workday and

@@ -25,6 +25,7 @@ import discover_slugs as ds  # noqa: E402
 GH, LEVER, ASHBY = ds.BOARDS["greenhouse"], ds.BOARDS["lever"], ds.BOARDS["ashby"]
 GEM = ds.BOARDS["gem"]
 PINPOINT = ds.BOARDS["pinpoint"]
+RIPPLING = ds.BOARDS["rippling"]
 
 # The real retry policy backs off for seconds; this one gives up at once.
 FAST_RETRY = retry(
@@ -103,6 +104,17 @@ def test_a_pinpoint_slug_is_the_subdomain():
     assert ds.slugs_from_cdx(PINPOINT, lines) == {"zincwork", "carto"}
     assert PINPOINT.cdx_patterns() == ["*.pinpointhq.com"]
     assert GEM.cdx_patterns() == ["jobs.gem.com/*"]
+
+
+def test_a_rippling_slug_skips_a_locale_prefix():
+    lines = _cdx(
+        "https://ats.rippling.com/en-US/esper/jobs/20b5eaf9-9c3c-4cdf-b4e7-00928a550492",
+        "https://ats.rippling.com/nocd/jobs",
+        "https://ats.rippling.com/en-GB/",       # a locale alone names no board
+        "https://www.rippling.com/careers",       # not the ATS host
+    )
+    assert ds.slugs_from_cdx(RIPPLING, lines) == {"esper", "nocd"}
+    assert RIPPLING.cdx_patterns() == ["ats.rippling.com/*"]
 
 
 def test_gem_sandbox_and_test_boards_are_rejected_and_real_ones_are_not():
