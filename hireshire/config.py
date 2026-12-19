@@ -320,11 +320,17 @@ def _with_new_defaults(platforms: list[str]) -> list[str]:
     return platforms
 
 
-def load_config(path: str | Path | None = None) -> AppConfig:
+def load_scraper_settings(path: str | Path | None = None) -> ScraperSettings:
+    """`scraper.yaml`'s settings alone, without reading any company list."""
     path = Path(path) if path is not None else paths.config_file("scraper.yaml")
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     settings = ScraperSettings(**raw.get("settings", {}))
     settings.enabled_platforms = _with_new_defaults(settings.enabled_platforms)
+    return settings
+
+
+def load_config(path: str | Path | None = None) -> AppConfig:
+    settings = load_scraper_settings(path)
     # Company lists are shipped, read-only assets and always live in ROOT — they do
     # NOT sit beside the YAML, which may be the user's copy in DATA.
     base = paths.SHIPPED_CONFIG

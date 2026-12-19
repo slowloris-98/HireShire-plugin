@@ -14,6 +14,7 @@ location + age      free
 exclude keywords    free                          funnel.py:55
 bi-encoder          cheap, TITLE only             relevance.py — a recall net
 detail hydration    only for DETAIL_SOURCES       detail_fetcher.py:20
+age re-check        free, detail boards' real date matcher.py:_split_too_old
 cross-encoder 68m   full description → logit      rerank.py
 cluster             one call per requisition      cluster.py — needs those logits
 min_score cutoff    per job, per batch → LLM      matcher.py:_process_batch
@@ -102,6 +103,20 @@ Note also why `max_doc_chars` is generous now: the old 1,200-char cap truncated
 offset: character 1,094), so the cross-encoder was scoring company boilerplate.
 Descriptions tokenise at ~5.06 chars/token and the longest measured was 2,693
 tokens, so against an 8,192-token window the setting is a cost dial, not a limit.
+
+**The age gate runs twice for detail boards.** The scraper's `max_age_hours` gate
+reads the list's date, but Rippling's and BambooHR's lists have none (the scrape time
+stands in), Oracle's is a day read as its end, Workday's is "Posted 30+ Days Ago", and
+Intuit's and Meta's direct lists have none. Each `fetch_detail` sets `updated_at` from
+its detail (day-only dates through `scrapers.base.end_of_day`, the end-of-day reading). The real instant arrives with the description, so
+`matcher._split_too_old` re-checks it right after hydration and drops a stale job as
+`posted_too_old` — measured on Rippling, ~99% of a first sweep's postings were older
+than a 6-hour window. It is a **verdict** (a posting only ages), and a
+`detail_fetch_failed` job is never dropped, since it learned no date. The hydrated
+date is persisted *first*, and `insert_jobs` keeps the stored `updated_at` whenever a
+re-sighting knows less — `updated_at == scraped_at` (no list date), or no description
+over a row that has one (Workday's approximate list date) — so the next scrape does not
+overwrite the real date. Pinpoint, Avature and Google publish no date anywhere.
 
 ### Two invariants with teeth
 

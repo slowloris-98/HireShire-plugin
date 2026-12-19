@@ -4,8 +4,9 @@
 fragment. It needs the FULL Radancy parameter set: a trimmed query returns
 `{"results": "", "hasJobs": true}` — a silent empty result, not an error.
 
-No posting date is exposed, so `updated_at` is the scrape time. Detail is
-deferred to the matcher funnel.
+The list exposes no posting date, so `updated_at` is the scrape time until
+`fetch_detail` reads the job page's JSON-LD `datePosted`. Detail is deferred to the
+matcher funnel.
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ from hireshire.direct.locations import normalize_location
 from hireshire.direct.scope import EVERYWHERE, Scope
 from hireshire.direct.staging import SOURCE, make_job_id
 from hireshire.models.job import Job, Location
+from hireshire.scrapers.base import end_of_day
+from hireshire.scrapers.handlers.meta import _job_posting
 
 logger = logging.getLogger(__name__)
 
@@ -143,6 +146,7 @@ async def fetch_list(ctx, token: str) -> list[Job]:
 async def fetch_detail(ctx, job: Job) -> Job:
     try:
         response = await ctx.get(str(job.absolute_url))
+        posted = (_job_posting(response.text) or {}).get("datePosted")
         soup = BeautifulSoup(response.text, "lxml")
         for tag in soup(["script", "style", "nav", "footer", "header"]):
             tag.decompose()
@@ -157,5 +161,6 @@ async def fetch_detail(ctx, job: Job) -> Job:
     return job.model_validate({
         **job.model_dump(),
         "content_text": text,
+        "updated_at": end_of_day(posted, datetime.now(timezone.utc)) or job.updated_at,
         "detail_fetch_failed": False,
     })

@@ -116,7 +116,8 @@ Consequences already worked out, which should not be re-derived:
 
 - **Rippling (`api.rippling.com/platform/api/ats/v1/board/<slug>/jobs`) is a list->detail
   board** in `DETAIL_SOURCES`: the list is one unpaged GET with no description and no
-  date, so `updated_at` is the scrape time until `fetch_detail` reads `createdOn`. The list
+  date, so `updated_at` is the scrape time until `fetch_detail` reads `createdOn`, which the
+  matcher then re-gates against `max_age_hours` (`posted_too_old`) and persists. The list
   **repeats a job once per location under one `uuid`**; rows are merged and their locations
   joined, or the store's key would keep only the last. The description is a dict of HTML
   sections, `role` placed before the `company` boilerplate for the reranker. Board URLs
@@ -146,7 +147,8 @@ Consequences already worked out, which should not be re-derived:
     and from every later sweep, so it is never seen at all. The end-of-day reading can
     only keep a job up to a day too long. The newest-first walk (`limit` caps at 200)
     stops on a whole page dated before the cutoff's *day*, and the detail call
-    replaces the date with the exact `ExternalPostedStartDate`.
+    replaces the date with the exact `ExternalPostedStartDate`, which the matcher
+    re-gates (`posted_too_old`) and persists.
   - **The list has no description**, so `oracle` is in `DETAIL_SOURCES` and
     `detail_path` is `host|site|id`: the funnel's detail fetcher holds no employer
     list. The detail also adds the secondary locations, which the list omits, so the

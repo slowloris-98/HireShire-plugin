@@ -17,7 +17,7 @@ import asyncio
 import logging
 import os
 from contextlib import AsyncExitStack
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -27,6 +27,7 @@ from rich.progress import BarColumn, MofNCompleteColumn, Progress, SpinnerColumn
 from rich.table import Table
 
 from hireshire import claude_cli, paths
+from hireshire.config import load_scraper_settings
 from hireshire.funnel import cluster, experience
 from hireshire.funnel.config import ExperienceConfig
 from hireshire.funnel.detail_fetcher import DETAIL_SOURCES
@@ -204,6 +205,34 @@ async def _record_gate_reasons(db, run_id: str, filtered) -> None:
         db.record_gate_reasons, run_id,
         [(r.board_token, r.job_id, r.skip_reason or "") for r in filtered],
     )
+
+
+# A detail board's real posting date arrives with its description, after the
+# scraper's age gate has passed the job on the scrape time (Rippling has no list
+# date; Oracle's is a day, the detail an instant). A verdict: a posting only ages.
+POSTED_TOO_OLD_REASON = "posted_too_old"
+
+
+def _age_cutoff() -> datetime | None:
+    """The scraper's `max_age_hours` window as an instant, or None when unset."""
+    try:
+        hours = load_scraper_settings().max_age_hours
+    except FileNotFoundError:
+        return None
+    return datetime.now(timezone.utc) - timedelta(hours=hours) if hours else None
+
+
+def _split_too_old(jobs, cutoff, run_id: str):
+    """Hydrated detail-board jobs whose real date falls before `cutoff` become
+    `posted_too_old` results. A failed fetch learned no date, so it is kept: dropping
+    it would retire a job on an error."""
+    if cutoff is None:
+        return jobs, []
+    kept, old = [], []
+    for j in jobs:
+        too_old = j.source in DETAIL_SOURCES and not j.detail_fetch_failed and j.updated_at < cutoff
+        (old if too_old else kept).append(j)
+    return kept, [filtered_result(j, POSTED_TOO_OLD_REASON, run_id) for j in old]
 
 
 async def _persist_hydrated_details(db, run_id: str, to_score) -> None:
@@ -718,6 +747,7 @@ async def main(
     # AsyncExitStack below. `gate(jobs) -> (to_score, filtered_results)` is the drop-in
     # both modes call in place of apply_title_filter.
     funnel = Funnel(config.funnel, config.title_filter, run_id) if config.funnel.enabled else None
+    age_cutoff = _age_cutoff()
 
     async def gate(job_list):
         if funnel is not None:
@@ -725,8 +755,10 @@ async def main(
             encoder_scores.update(scores)
         else:
             to_score, filtered = apply_title_filter(job_list, config.title_filter, run_id)
+        # Persist first, so a too-old job's real date and description are kept too.
         await _persist_hydrated_details(db, run_id, to_score)
-        return to_score, filtered
+        to_score, too_old = _split_too_old(to_score, age_cutoff, run_id)
+        return to_score, [*filtered, *too_old]
 
     async with AsyncExitStack() as _stack:
         if funnel is not None:
@@ -976,7 +1008,8 @@ async def main(
                 # Never say "nothing met the threshold" when nothing was scored.
                 console.print("[yellow]No jobs met the threshold. Try lowering it in config/matcher.yaml.[/yellow]")
 
-            _FUNNEL_REASONS = ("title_excluded", "title_no_include_match", "title_low_relevance")
+            _FUNNEL_REASONS = ("title_excluded", "title_no_include_match", "title_low_relevance",
+                               POSTED_TOO_OLD_REASON)
             # Both rerank drops, plus the pre-cutoff reason so a resumed run that
             # loaded older rows still counts them here rather than as "skipped".
             _RERANK_REASONS = (CUTOFF_SKIP_REASON, CAP_SKIP_REASON, BUDGET_SKIP_REASON)

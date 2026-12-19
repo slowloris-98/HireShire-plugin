@@ -1,16 +1,13 @@
-1. Linkedin ad - no content in the dashboard only a brief summary with links
-    - sorting my newest first if not already
+
+
+
+1. mark applied is taking a lot of time sometimes, it should be quite quick, maybe like a direct script as I think it starts thinking as it is a skill and if model is a reasoning model it starts thinking
+2. Rippling will take a lot of time for first time users we need a way to not make it overwhelming by maybe using createdOn.
+    - Also does the max_age checked for bamboohr and the other boards as well?
+
 
 3. Rollup for db, logs and daily/hourly dashboard balooning. DB can remain the source of truth.
-
-
-
 4. Add a new phase, linkedin reach out - contact and message composed. User can apply and then reach out.
-
-smart applier:
-    - a human check to approve before applying into jobs
-
-5. introduce resume tuning.
 
 
 New companies:
@@ -22,28 +19,4 @@ naukri api
 Debug:
 monitor dies after 2 hours. we need a system that can run for long sessions like 24 hrs - git bash
 
-
-
-
-Research as a benchmark:
-
-1. Literature search on arxiv if something exists.
-2. Technical blogs and notes from companies like likedin / indeed to understand there job recommendation system and then compare those on the scraped jobs
-
-
-what other research things can I implement using this jobs data?
-
-
-
-
-1. will 429 stop if we skip the incorrect job boards, as our request count will reduce?
-2. 
-
-
-Now plan to implement a fix for this greenhouse rate limit:
-
-1. We want to skip the 404 slugs now that it counts, we might already have the logic underneath just disabled for now. Check for all the current greenhouse slug list and the update/create the 404 list which can be skipped during scrapping
-2. For rate limiting hit 429 fast and then wait for the window to complete and hit again, until all slugs are done
-
-Take into consideration that during the scrapping phase we are also scrapping other boards so it is fine if we sit ideal for greenhouse to refill.
 
