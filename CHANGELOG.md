@@ -4,6 +4,18 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.42.0] — 2026-12-18
+
+### Fixed
+
+- **Old jobs from boards that hide their dates no longer reach scoring.** Rippling's
+  and BambooHR's job lists carry no date, so every open job looked brand new: a first
+  sweep scored about 5,000 Rippling jobs, and years-old BambooHR "General Application"
+  postings came back on every sweep. The real posting date comes with each job's
+  description; HireShire now reads it (Rippling, BambooHR, Oracle, Workday, Intuit,
+  Meta), checks it against your age window and drops the ones that are too old, before
+  any LLM call. The real date is also kept in the database instead of the scrape time.
+
 ## [0.41.0] — 2026-12-18
 
 ### Fixed

@@ -85,6 +85,7 @@ location + age      free
 exclude keywords    free                          funnel.py:55
 bi-encoder          cheap, TITLE only             relevance.py — a recall net
 detail hydration    only for DETAIL_SOURCES       detail_fetcher.py:20
+age re-check        free, detail boards' real date matcher.py:_split_too_old
 cross-encoder 68m   full description → logit      rerank.py
 cluster             one call per requisition      cluster.py — needs those logits
 min_score cutoff    per job, per batch → LLM      matcher.py:_process_batch

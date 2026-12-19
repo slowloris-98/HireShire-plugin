@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from hireshire.http_client import make_retry_decorator
 from hireshire.models.job import Job, Location
 from hireshire.rate_limit import RateLimiter
-from hireshire.scrapers.base import AbstractScraper
+from hireshire.scrapers.base import AbstractScraper, end_of_day
 from hireshire.scrapers.exceptions import BoardBlockedError, SlugNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -172,6 +172,8 @@ class WorkdayScraper(AbstractScraper):
         return job.model_validate({
             **job.model_dump(),
             "content_text": raw_html,
+            # The list's "Posted 30+ Days Ago" is approximate; startDate is the day.
+            "updated_at": end_of_day(info.get("startDate"), datetime.now(timezone.utc)) or job.updated_at,
             "detail_fetch_failed": raw_html is None,
         })
 

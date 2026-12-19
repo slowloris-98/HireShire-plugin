@@ -1945,7 +1945,13 @@ class Database:
                 "ON CONFLICT(board_token, job_id) DO UPDATE SET "
                 "  source = excluded.source, title = excluded.title, "
                 "  location = excluded.location, url = excluded.url, "
-                "  updated_at = excluded.updated_at, "
+                # Keep the stored date when this sighting knows less: a list with no
+                # date (updated_at = scraped_at), or a list-only re-sighting of a row the
+                # detail already hydrated (its date beats Workday's "Posted 30+ Days Ago").
+                "  updated_at = CASE WHEN excluded.updated_at = excluded.scraped_at "
+                "                      OR (excluded.content_text IS NULL "
+                "                          AND postings.content_text IS NOT NULL) "
+                "                    THEN postings.updated_at ELSE excluded.updated_at END, "
                 "  scraped_at = excluded.scraped_at, "
                 "  job_json = excluded.job_json, "
                 "  content_text = COALESCE(excluded.content_text, "

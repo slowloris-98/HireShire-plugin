@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from hireshire.http_client import make_retry_decorator
 from hireshire.models.job import ApplicationQuestion, Department, Job, Location
 from hireshire.rate_limit import RateLimiter
-from hireshire.scrapers.base import AbstractScraper
+from hireshire.scrapers.base import AbstractScraper, end_of_day
 from hireshire.scrapers.exceptions import SlugNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -189,6 +189,8 @@ class BambooHRScraper(AbstractScraper):
         return job.model_validate({
             **job.model_dump(),
             "content_text": raw_html,
+            # The list carries no date; the detail is the first place it is known.
+            "updated_at": end_of_day(opening.get("datePosted"), datetime.now(timezone.utc)) or job.updated_at,
             "detail_fetch_failed": raw_html is None,
         })
 

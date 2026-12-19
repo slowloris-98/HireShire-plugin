@@ -39,7 +39,7 @@ sees only the primary location at that point.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import quote
 
@@ -51,7 +51,7 @@ from hireshire import oracle_tenants
 from hireshire.http_client import make_retry_decorator
 from hireshire.models.job import Job, Location
 from hireshire.rate_limit import RateLimiter
-from hireshire.scrapers.base import AbstractScraper
+from hireshire.scrapers.base import AbstractScraper, end_of_day
 from hireshire.scrapers.exceptions import SlugNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -93,19 +93,9 @@ def job_url(host: str, site: str, native_id: str) -> str:
 
 
 def _posted(value, scraped_at: datetime) -> datetime:
-    """The END of the list's posting day, never later than the scrape.
-
-    The list gives a date with no time, and `scraper.py` compares instants
-    (`updated_at >= cutoff`). Read as midnight, a job posted at 22:00 UTC and first
-    seen by the 01:00 sweep would sit before that sweep's cutoff and be dropped —
-    by that sweep and every later one, so it would never be seen at all. Read as
-    the day's end, the gate can only err towards keeping a job, by under a day.
-    `fetch_detail` replaces this with the exact `ExternalPostedStartDate`."""
-    try:
-        day = datetime.strptime(str(value)[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
-    except (TypeError, ValueError):
-        return scraped_at
-    return min(day + timedelta(days=1) - timedelta(seconds=1), scraped_at)
+    """The list's posting day read as its end (see `end_of_day`); `fetch_detail`
+    replaces it with the exact `ExternalPostedStartDate`."""
+    return end_of_day(value, scraped_at) or scraped_at
 
 
 def _exact_posted(value) -> Optional[datetime]:

@@ -67,6 +67,7 @@ REASON_LABELS = {
     # reached afterwards, so the row keeps its LLM score.
     DECLINED_BY_USER: "You decided not to pursue this one",
     "no_content_text": "No description text to score",
+    "posted_too_old": "Posted before your age window — its date came with the description",
     "api_error": "Scoring call failed",
 }
 
@@ -309,6 +310,7 @@ SHORT_REASONS = {
     "title_excluded": "Title excluded",
     "title_low_relevance": "Low relevance",
     "title_no_include_match": "No keyword",
+    "posted_too_old": "Too old",
     "rerank_below_cutoff": "Below cutoff",
     "yoe_below_requirement": "Experience gap",
     "llm_call_cap_reached": "Call cap",
