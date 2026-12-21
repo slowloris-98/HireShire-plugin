@@ -94,8 +94,8 @@ top_k               a fuse on calls, not a gate   matcher.py:_CallBudget
 ```
 
 - The engine writes the dashboards (`Dashboard_Lifetime.html`,
-  `Dashboard_Day_<date>.html`, `Dashboard_<stamp>.html`) on a clock; skills only hand
-  over paths. Nothing is published.
+  `Dashboard_Day_<date>.html`; no per-run page) on a clock; skills only hand over
+  paths. Nothing is published.
 
 ## Rules with teeth
 

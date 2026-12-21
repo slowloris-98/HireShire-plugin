@@ -112,7 +112,7 @@ unless the user asks.
 There is nothing to publish. The engine rewrites the dashboards on a clock and
 they reload themselves while a sweep is running, so the user watches them directly
 rather than waiting on a message from you. `<DATA>/last_run.json` carries the exact
-paths as `overview_html`, `day_overview_html` and `run_overview_html` once a sweep has
+paths as `overview_html` and `day_overview_html` once a sweep has
 written them. `day_overview_html` is blank for a run folder that predates the day
 layout — hand over a path only when it is not.
 

@@ -88,16 +88,22 @@ def _loop(once: bool = False) -> int:
 
     # Logging goes to a file, never stdout — see the module docstring.
     paths.ensure_data_dirs()
+    import logging.handlers
     logging.basicConfig(
         level=logging.INFO,
-        filename=str(paths.LOGS_DIR / "orchestration.log"),
-        # Explicit, because the default is the platform's codepage: on Windows a job
-        # title with an em-dash lands in this file as an escaped `—`. Nothing
-        # crashes (basicConfig defaults errors to "backslashreplace"), but this log
-        # is the only record an unattended sweep leaves, and it should be readable.
-        encoding="utf-8",
+        # Rotated daily, 60 days kept: the sweep never ends, and one file reached 1.9 GB.
+        handlers=[logging.handlers.TimedRotatingFileHandler(
+            paths.LOGS_DIR / "orchestration.log", when="midnight", backupCount=60,
+            # Explicit, because the default is the platform's codepage: on Windows a job
+            # title with an em-dash lands in this file as an escaped `—`. This log is
+            # the only record an unattended sweep leaves, and it should be readable.
+            encoding="utf-8",
+        )],
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    # One INFO line per HTTP request was 87% of the file; failures are logged by scraper.py.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
     # Refuse to become the second sweeper. Both would scrape the same boards and
     # write the same database, and the user would be told twice that orchestration
@@ -164,6 +170,7 @@ def _loop(once: bool = False) -> int:
                 best = max((r["relevance_score"] for r in scored), default=None)
                 summary = (f"{len(rows)} new match(es) this sweep"
                            + (f", best score {best}" if best is not None else ""))
+            logging.info("Cycle result: %s", summary)
 
             if once:
                 print(f"HireShire: {summary}.", flush=True)

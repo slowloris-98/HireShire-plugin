@@ -73,6 +73,12 @@
   - `tests/test_sweep_lifetime.py` fails the build if `run_orchestration.py` so much as
     names `CLAUDE_PID` in code, and `tests/test_plugin_shell.py` fails it if a
     `SessionEnd` hook reappears.
+  - **`orchestration.log` rotates at midnight and keeps 60 days** (`TimedRotatingFileHandler`
+    in `_loop`). A sweep that never ends grew one plain file to 1.9 GB, and 87% of that
+    was httpx's one INFO line per request, so httpx/httpcore are muted to WARNING there.
+    `orchestrate._setup_logging` already did both, but under the sweep its `basicConfig`
+    is a no-op. `finalise_stopped.py` appends plainly to the same file, which is safe
+    only because it runs after the sweep has died: Windows can't rename an open file.
 
 ## Launcher, PyTorch, child processes
 
