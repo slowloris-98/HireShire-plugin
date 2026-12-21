@@ -17,6 +17,9 @@ All notable changes to this plugin are documented here. Versions follow
 
 - **The LinkedIn ads section is readable again.** Each ad shows its role as a title
   with the advertiser and dates on the line below, not squeezed into a narrow column.
+- **The sweep log no longer grows without limit.** `logs/orchestration.log` now starts
+  a new file each midnight and keeps 60 days, and it no longer records every HTTP
+  request (one install's log had reached 1.9 GB). Each cycle's result is now logged too.
 
 ## [0.42.0] — 2026-12-18
 

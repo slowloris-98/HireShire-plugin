@@ -779,7 +779,7 @@ async def main(
                     if item is None:
                         break
                     board_token, batch_jobs = item
-                    logger.info("Gating batch: %s (%d jobs)", board_token, len(batch_jobs))
+                    logger.debug("Gating batch: %s (%d jobs)", board_token, len(batch_jobs))
                     unseen = [j for j in batch_jobs if j not in seen]
                     if len(unseen) < len(batch_jobs):
                         logger.info(
