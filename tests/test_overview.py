@@ -1369,7 +1369,7 @@ def test_scroll_position_inside_a_list_survives_the_refresh(tmp_path):
 
 
 def test_the_two_scopes_land_in_the_two_places(tmp_path):
-    """Lifetime at the results root, per-sweep beside that run's CSVs. Neither may
+    """Lifetime at the results root, and no per-sweep page. Neither may
     be resolved against the working directory — a plugin's cwd is whatever project
     the session was launched from."""
     import hireshire.reporting as reporting
@@ -1378,12 +1378,11 @@ def test_the_two_scopes_land_in_the_two_places(tmp_path):
     targets = reporting.report_paths(tmp_path, RUN)
     assert targets["overview"].parent == paths.results_root()
     assert targets["overview"].name == "Dashboard_Lifetime.html"
-    assert targets["run_overview"].parent == tmp_path
-    assert targets["run_overview"].name == f"Dashboard_{RUN}.html"
+    assert "run_overview" not in targets
 
 
 def test_a_refresh_writes_both_scopes(tmp_path, monkeypatch):
-    """The wiring, end to end: one `refresh` call has to produce both files, and the
+    """The wiring, end to end: one `refresh` call has to produce the lifetime page, and the
     lifetime one must not be skipped on the final write however recently it ran."""
     import hireshire.reporting as reporting
 
@@ -1399,7 +1398,7 @@ def test_a_refresh_writes_both_scopes(tmp_path, monkeypatch):
     reporting.refresh(RUN, run_dir, RUN, final=True)
 
     assert (root / "Dashboard_Lifetime.html").exists()
-    assert (run_dir / f"Dashboard_{RUN}.html").exists()
+    assert not (run_dir / f"Dashboard_{RUN}.html").exists()  # no per-run page
 
 
 # --- the failure contract -----------------------------------------------------

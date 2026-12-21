@@ -4,6 +4,20 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [Unreleased]
+
+### Changed
+
+- **No more per-sweep dashboard.** Each sweep used to write its own
+  `Dashboard_<stamp>.html` in its run folder, repeating what the day dashboard
+  already shows. Now there are two: `Dashboard_Day_<date>.html` (updates live while a
+  sweep runs) and `Dashboard_Lifetime.html`. Older per-sweep files are left in place.
+
+### Fixed
+
+- **The LinkedIn ads section is readable again.** Each ad shows its role as a title
+  with the advertiser and dates on the line below, not squeezed into a narrow column.
+
 ## [0.42.0] — 2026-12-18
 
 ### Fixed

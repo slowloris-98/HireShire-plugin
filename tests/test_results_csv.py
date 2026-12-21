@@ -170,12 +170,11 @@ def test_the_pointer_names_the_pages_that_exist(tmp_path, monkeypatch):
 
     pointer = json.loads((tmp_path / "last_run.json").read_text(encoding="utf-8"))
     assert pointer["overview_html"].endswith("Dashboard_Lifetime.html")
-    assert pointer["run_overview_html"].endswith(f"Dashboard_{stamp}.html")
     assert pointer["day_overview_html"].endswith("Dashboard_Day_2026-08-12.html")
     # The day page sits in the day folder, one level above the run folder.
     assert Path(pointer["day_overview_html"]).parent == tmp_path / "2026-08-12"
     for gone in ("matching_html", "latest_matching_html", "dashboard_html",
-                 "all_jobs_csv"):
+                 "all_jobs_csv", "run_overview_html"):
         assert gone not in pointer
 
 
@@ -188,7 +187,6 @@ def test_a_legacy_run_folder_points_at_no_day_page(tmp_path, monkeypatch):
 
     pointer = json.loads((tmp_path / "last_run.json").read_text(encoding="utf-8"))
     assert pointer["day_overview_html"] == ""
-    assert pointer["run_overview_html"].endswith(f"Dashboard_{stamp}.html")
 
 
 def test_the_csv_says_which_jobs_have_been_applied_to(tmp_path, monkeypatch):

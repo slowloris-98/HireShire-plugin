@@ -25,13 +25,14 @@ companion, an ``Est. cost`` tile, and ``render.SHOW_COST`` is what turned that o
 off — the figure was the Claude CLI's own list-price estimate and read on the page as
 a bill.
 
-Written at three scopes from one renderer:
+Written at two scopes from one renderer:
 
 * ``Dashboard_Lifetime.html`` at the results root — every sweep this install has done.
 * ``Dashboard_Day_<YYYY-MM-DD>.html`` in a day folder — that day's sweeps, how many
   there were and how long each one took on average.
-* ``Dashboard_<stamp>.html`` inside a run folder, beside that run's CSVs — one sweep,
-  plus how long it took.
+
+`build()` can still render a single sweep (the ``Took`` tile), but nothing writes a
+per-run page any more: the day page covers it.
 
 Both are complete local documents opened over ``file://`` and never published, which
 is what licenses their meta refresh: a published page could not reload itself.
@@ -74,9 +75,7 @@ logger = logging.getLogger(__name__)
 
 TITLE = "HireShire"
 LIFETIME_NAME = "Dashboard_Lifetime.html"
-RUN_PREFIX = "Dashboard_"
-# `Dashboard_Day_` rather than `Dashboard_<date>`: it could not collide with a stamp,
-# which always carries `_HHMMSS`, but the filenames are the only place these pages
+# `Dashboard_Day_` rather than `Dashboard_<date>`: the filenames are the only place these pages
 # name themselves to a user, and a directory listing should say which is which. The
 # capital D also clears the two case-sensitive guards against the deleted
 # `dashboard.html` (`tests/test_reporting.py`, `tests/test_plugin_shell.py`).
@@ -141,6 +140,9 @@ OVERVIEW_CSS = """
 .job > summary { padding: .7rem .25rem; cursor: pointer; list-style: none; }
 .job > summary::-webkit-details-marker { display: none; }
 .job > summary:hover .job-t { color: var(--accent); }
+/* An ad has no columns to line up: a title over one sub-line, not the job grid. */
+.job.ad > summary { display: block; }
+.job.ad .job-body { padding-left: .25rem; }
 
 .job-i {
   font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums;
@@ -304,10 +306,6 @@ OVERVIEW_CSS = """
 .scroll-y td.reason { color: var(--ink-faint); }
 .scroll-y td.act, .scroll-y th.act { width: 1%; text-align: right; }
 """
-
-
-def run_overview_name(stamp: str) -> str:
-    return f"{RUN_PREFIX}{stamp}.html"
 
 
 def day_overview_name(day: str) -> str:
@@ -644,15 +642,15 @@ def _ads_section(ads: list[dict]) -> str:
     if not shown:
         return head + '<p class="empty">Nothing yet.</p></div></details>'
     rows = "".join(
-        f'<details class="job" id="ad:{e(ad["ad_id"])}"><summary>'
-        f'<span>{e(ad.get("role") or "")}</span> '
+        f'<details class="job ad" id="ad:{e(ad["ad_id"])}"><summary>'
+        f'<span class="job-t">{e(ad.get("role") or "")}</span> '
         f'<span class="job-sub">{e(ad.get("advertiser") or "")}'
         f'{" · " + e(ad["ran"]) if ad.get("ran") else ""}</span></summary>'
-        f'<p>{e(_brief(ad.get("text") or ""))}</p>'
+        f'<div class="job-body"><p>{e(_brief(ad.get("text") or ""))}</p>'
         f'<p><a href="{e(ad.get("url") or "")}" target="_blank" rel="noopener">View ad →</a>'
         + (f' · <a href="{e(ad["link"])}" target="_blank" rel="noopener">Ad link →</a>'
            if ad.get("link") else "")
-        + "</p></details>"
+        + "</p></div></details>"
         for ad in shown
     )
     capped = (f'<p class="empty">Showing the first {num(len(shown))} of {num(len(ads))}.</p>'

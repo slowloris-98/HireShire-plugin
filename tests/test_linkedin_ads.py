@@ -71,6 +71,8 @@ def test_ads_are_stored_once_and_shown_per_scope(tmp_path):
     html = overview._ads_section(db.load_ads())
     assert 'id="acc:ads"' in html and 'id="ad:1"' in html
     assert "LinkedIn ads and posts" in html and "&lt;b&gt;" in html
+    # Not the job grid: an ad row stacks title over sub-line (`.job.ad`).
+    assert 'class="job ad"' in html
     assert "Nothing yet." in overview._ads_section([])
 
 

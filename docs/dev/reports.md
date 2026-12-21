@@ -58,7 +58,7 @@ Three consequences worth not re-deriving:
 
 ### The reports are written by the engine
 
-`hireshire/reporting/` renders the overview page, at three scopes, and nothing else.
+`hireshire/reporting/` renders the overview page, at two scopes, and nothing else.
 It exists because the reasoning had nowhere to go — it was written to
 `matches.raw_json` and rendered nowhere, so an empty shortlist was indistinguishable
 from a broken threshold.
@@ -112,10 +112,13 @@ Three consequences that should not be re-derived:
   a run starts, because `make_run_dir` may have fallen back. **It must only run when
   no sweep is alive**: the in-flight run matches the same query.
 
-**`overview.py` ships at three scopes.** `Dashboard_Lifetime.html` at the results root
+**`overview.py` ships at two scopes.** `Dashboard_Lifetime.html` at the results root
 covers every sweep the install has done; `Dashboard_Day_<YYYY-MM-DD>.html` in a day
-folder covers that day's sweeps; `Dashboard_<stamp>.html` in a run folder covers that
-sweep and adds how long it took. All are complete local documents.
+folder covers that day's sweeps. Both are complete local documents. There used to be a
+third, `Dashboard_<stamp>.html` per run folder; it duplicated the day page and is no
+longer written (`build()` still renders that scope, unused). The day page took its
+slot on the fast `MIN_INTERVAL_S` tick, so it is the live one; the lifetime page keeps
+`LIFETIME_INTERVAL_S`.
 Four numbers — `Jobs in scope`, `Relevant jobs`, `Jobs shortlisted`, `Jobs applied` —
 over five `<details>` sections, under a `HireShire` heading and a `Lifetime Dashboard`
 / `Dashboard Day: <YYYY-MM-DD>` / `Dashboard Run: <stamp>` subtitle. It explains
@@ -173,9 +176,8 @@ one edit, and `tests/test_reporting.py::test_the_cost_display_is_one_switch` fli
 **on** to prove the wiring behind it has not rotted.
 
 The filenames are the only place the word "overview" ever reached a user, which is why
-the module, the `report_paths` keys (`overview`, `day_overview`, `run_overview`) and
-`last_run.json`'s pointer fields (`overview_html`, `day_overview_html`,
-`run_overview_html`) all keep that name: those
+the module, the `report_paths` keys (`overview`, `day_overview`) and
+`last_run.json`'s pointer fields (`overview_html`, `day_overview_html`) all keep that name: those
 are wiring, and renaming them would break consumers to no one's benefit.
 
 **`day_overview` is taken off `results_dir.parent`, not resolved from `paths`, and the
@@ -559,11 +561,10 @@ Three rules to keep:
   These queries group whole tables, so they ride `LIFETIME_INTERVAL_S` like the other
   lifetime reads.
 
-The day page rides the lifetime throttle and shares `_last_lifetime` with it, but for
-a different reason, and the difference matters: the day queries are
-`run_id IN (<a day's worth>)` and index-backed, so they are cheap. What costs is the
-**render** — a third full `build()` of the same rows. Verifying that the SQL is cheap is
-therefore not a reason to move it onto the fast tick.
+The day page used to ride the lifetime throttle, because rendering it was a *third*
+full `build()` each tick. With the per-run page gone it took that page's slot on the
+fast tick, so each tick still renders one page. Its queries are
+`run_id IN (<a day's worth>)` and index-backed, so they are cheap.
 
 The lifetime page carries its own throttle (`LIFETIME_INTERVAL_S`, 60 s) because its
 queries group a whole table with no scope filter to narrow them; everything else in

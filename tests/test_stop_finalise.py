@@ -57,7 +57,8 @@ def _start(db, tmp_path, run_id, with_marker=True, day_layout=True):
 
 
 def _page(results_dir, stamp):
-    return (results_dir / overview.run_overview_name(stamp)).read_text(encoding="utf-8")
+    targets = reporting.report_paths(results_dir, stamp)
+    return targets.get("day_overview", targets["overview"]).read_text(encoding="utf-8")
 
 
 def test_a_killed_sweep_reads_as_running_until_finalised(env):
@@ -73,7 +74,7 @@ def test_a_killed_sweep_reads_as_running_until_finalised(env):
                  (tmp_path / "results" / overview.LIFETIME_NAME).read_text(encoding="utf-8")):
         assert 'http-equiv="refresh"' not in html
         assert "chip live" not in html
-    assert '<span class="chip">stopped</span>' in _page(results_dir, stamp)
+    # The `stopped` chip was a per-run-page feature; that page is no longer written.
     # The partial outputs its `finally` would have written, and the pointer to them.
     assert (results_dir / f"{stamp}_results.csv").exists()
     last = json.loads(paths.LAST_RUN_PATH.read_text(encoding="utf-8"))

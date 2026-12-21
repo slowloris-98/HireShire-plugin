@@ -1,4 +1,5 @@
-
+1. Linkedin ad section looks bad.
+2. Stop making per run dashboard, only daily and overall
 
 
 1. mark applied is taking a lot of time sometimes, it should be quite quick, maybe like a direct script as I think it starts thinking as it is a skill and if model is a reasoning model it starts thinking

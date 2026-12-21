@@ -236,18 +236,16 @@ def test_reports_go_to_the_results_root_and_nowhere_else(tmp_path):
     targets = reporting.report_paths(tmp_path, "2026-08-25_153432")
     root = paths.results_root()
 
-    # `tmp_path` is not a day folder, so this is the legacy shape: two pages, and only
-    # two. The dashboard and the matching report are gone. The day-folder shape is
-    # `test_a_run_in_a_day_folder_gets_a_third_page` below.
-    assert set(targets) == {"overview", "run_overview"}
+    # `tmp_path` is not a day folder, so this is the legacy shape: the lifetime page
+    # only. The dashboard, the matching report and the per-run page are gone. The
+    # day-folder shape is `test_a_run_in_a_day_folder_gets_a_day_page` below.
+    assert set(targets) == {"overview"}
     assert targets["overview"].parent == root
-    # The stamped page goes with the run it describes, wherever that run dir is.
-    assert targets["run_overview"].parent == tmp_path
     # And with no workspace set, the root itself stays inside DATA.
     assert root == paths.RESULTS_DIR and paths.DATA in root.parents
 
 
-def test_a_run_in_a_day_folder_gets_a_third_page(tmp_path):
+def test_a_run_in_a_day_folder_gets_a_day_page(tmp_path):
     """The day page sits in the day folder, named for the day — taken off the run
     folder the sweep actually got, so it follows `make_run_dir`'s fallback rather than
     pointing at a workspace that may be unplugged."""
@@ -255,7 +253,7 @@ def test_a_run_in_a_day_folder_gets_a_third_page(tmp_path):
 
     targets = reporting.report_paths(results_dir, "2026-08-25_153432")
 
-    assert set(targets) == {"overview", "run_overview", "day_overview"}
+    assert set(targets) == {"overview", "day_overview"}
     assert targets["day_overview"] == tmp_path / "2026-08-25" / "Dashboard_Day_2026-08-25.html"
     assert targets["day_overview"].parent == results_dir.parent
 
@@ -405,8 +403,10 @@ def test_finalising_a_run_writes_both_pages_and_the_csv(tmp_path, monkeypatch):
     nothing unless something asserts it exists."""
     _, results_dir = _finalise_with_reports(tmp_path, monkeypatch)
 
-    assert (results_dir / overview.run_overview_name("2026-08-25_153432")).exists()
+    assert (results_dir.parent / overview.day_overview_name("2026-08-25")).exists()
     assert (tmp_path / overview.LIFETIME_NAME).exists()
+    # No per-run page: the day page covers each sweep.
+    assert list(results_dir.glob("Dashboard_*.html")) == []
     assert (results_dir / "2026-08-25_153432_results.csv").exists()
     # ...and nothing writes the two pages that were removed.
     assert not (tmp_path / "dashboard.html").exists()
@@ -416,7 +416,7 @@ def test_finalising_a_run_writes_both_pages_and_the_csv(tmp_path, monkeypatch):
 
 
 def test_finalising_a_run_writes_its_day_page_in_the_day_folder(tmp_path, monkeypatch):
-    """Three pages, each at its own scope, and the day one inside the day folder —
+    """Two pages, each at its own scope, and the day one inside the day folder —
     never at the results root, and never outside the run's own tree."""
     _, results_dir = _finalise_with_reports(tmp_path, monkeypatch)
     day_dir = results_dir.parent
@@ -457,31 +457,33 @@ def test_the_pointer_names_the_day_page_too(tmp_path, monkeypatch):
     assert Path(pointer["day_overview_html"]).exists()
 
 
-def test_the_day_page_rides_the_slow_throttle(tmp_path, monkeypatch):
-    """It is on the lifetime throttle because of the *render* — a third full build of
-    the same rows — not because its queries are slow. They are not: they are
-    `run_id IN (a day's worth)` and index-backed. Verifying that is therefore not a
-    reason to move it onto the fast tick."""
+def test_the_day_page_rides_the_fast_tick_and_lifetime_the_slow(tmp_path, monkeypatch):
+    """The day page took the per-run page's slot on the fast tick; the lifetime page
+    groups whole tables and keeps its own throttle."""
     db = _ReportDB([scored_record()])
     monkeypatch.setattr(reporting, "get_db", lambda: db)
     results_dir = tmp_path / "2026-08-25" / "2026-08-25_153432"
     results_dir.mkdir(parents=True)
     day_page = results_dir.parent / overview.day_overview_name("2026-08-25")
+    monkeypatch.setattr(reporting.paths, "results_root", lambda: tmp_path)
+    lifetime = tmp_path / overview.LIFETIME_NAME
 
     reporting._last_refresh = 0.0
     reporting._last_lifetime = 0.0
     reporting.refresh("2026-08-25T22-34-32Z", results_dir, "2026-08-25_153432")
-    assert day_page.exists()
+    assert day_page.exists() and lifetime.exists()
 
-    # A second, throttled pass rewrites the run page and leaves the day page alone.
+    # A second pass inside the lifetime throttle rewrites the day page only.
     day_page.unlink()
+    lifetime.unlink()
     reporting._last_refresh = 0.0
     reporting.refresh("2026-08-25T22-34-32Z", results_dir, "2026-08-25_153432")
-    assert not day_page.exists()
-
-    # ...and `final` goes through however recently the slow pair ran.
-    reporting.refresh("2026-08-25T22-34-32Z", results_dir, "2026-08-25_153432", True)
     assert day_page.exists()
+    assert not lifetime.exists()
+
+    # ...and `final` goes through however recently the lifetime page ran.
+    reporting.refresh("2026-08-25T22-34-32Z", results_dir, "2026-08-25_153432", True)
+    assert lifetime.exists()
 
 
 def test_the_overview_survives_the_finalise_path(tmp_path, monkeypatch):
@@ -489,14 +491,13 @@ def test_the_overview_survives_the_finalise_path(tmp_path, monkeypatch):
     everything means a broken snapshot is indistinguishable from a quiet one, so this
     reads the page back."""
     _, results_dir = _finalise_with_reports(tmp_path, monkeypatch)
-    html = (results_dir / overview.run_overview_name("2026-08-25_153432")).read_text(
+    html = (results_dir.parent / overview.day_overview_name("2026-08-25")).read_text(
         encoding="utf-8"
     )
 
     assert "Total Jobs Seen" in html
     assert "Jobs Filtered (yet to be scored or not picked)" in html
-    # Both pages keep their bars once the sweep is over: the run page as a record
-    # of where it ended, the lifetime page because its bars are lifetime totals.
+    # Both pages keep their bars once the sweep is over.
     assert 'id="bar:scraper"' in html
     lifetime = (tmp_path / overview.LIFETIME_NAME).read_text(encoding="utf-8")
     assert 'id="bar:scraper"' in lifetime
@@ -513,9 +514,7 @@ def test_the_pointer_file_names_the_pages_for_the_skills(tmp_path, monkeypatch):
     pointer = json.loads((tmp_path / "last_run.json").read_text(encoding="utf-8"))
 
     assert pointer["overview_html"] == str(tmp_path / overview.LIFETIME_NAME)
-    assert pointer["run_overview_html"] == str(
-        results_dir / overview.run_overview_name("2026-08-25_153432")
-    )
+    assert "run_overview_html" not in pointer
     # The pointer /apply actually reads is untouched by any of this.
     assert pointer["json"] == str(results_dir / "2026-08-25_153432_results.json")
 
@@ -526,7 +525,7 @@ def test_a_finished_run_leaves_pages_that_stop_reloading(tmp_path, monkeypatch):
     finished run reloading itself forever."""
     _, results_dir = _finalise_with_reports(tmp_path, monkeypatch)
     for page in (tmp_path / overview.LIFETIME_NAME,
-                 results_dir / overview.run_overview_name("2026-08-25_153432")):
+                 results_dir.parent / overview.day_overview_name("2026-08-25")):
         assert 'http-equiv="refresh"' not in page.read_text(encoding="utf-8")
 
 
@@ -538,7 +537,7 @@ def test_a_crashed_run_also_leaves_pages_that_stop_reloading(tmp_path, monkeypat
 
     assert db.finalised == ["pipeline"]
     for page in (tmp_path / overview.LIFETIME_NAME,
-                 results_dir / overview.run_overview_name("2026-08-25_153432")):
+                 results_dir.parent / overview.day_overview_name("2026-08-25")):
         assert 'http-equiv="refresh"' not in page.read_text(encoding="utf-8")
 
 

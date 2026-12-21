@@ -1,4 +1,4 @@
-"""HTML reports for a run: the overview page, at three scopes.
+"""HTML reports for a run: the overview page, at the lifetime and day scopes.
 
 The engine writes these, not the agent. That is the whole design decision, and
 three things follow from it:
@@ -53,11 +53,11 @@ _last_lifetime = 0.0
 
 
 def report_paths(results_dir: Path, stamp: str) -> dict[str, Path]:
-    """Where this run's report files go. Two keys, or three.
+    """Where this run's report files go. One key, or two.
 
     The lifetime page sits at the results root, which is what gives the skills a
-    fixed path to hand the user run after run; the stamped one lives with the run
-    it describes, beside that run's CSV.
+    fixed path to hand the user run after run. There is no per-run page: the day
+    page already covers each sweep.
 
     The day page sits in the day folder — `results_dir.parent` — and the key is
     **absent** unless that folder is really this run's day. Two reasons for taking it
@@ -75,10 +75,7 @@ def report_paths(results_dir: Path, stamp: str) -> dict[str, Path]:
       the day folder the same day, with neither authoritative.
     """
     root = paths.results_root()
-    targets = {
-        "overview": root / overview.LIFETIME_NAME,
-        "run_overview": results_dir / overview.run_overview_name(stamp),
-    }
+    targets = {"overview": root / overview.LIFETIME_NAME}
     day = run_id_utils.day_of(stamp)
     if day and results_dir.parent.name == day:
         targets["day_overview"] = results_dir.parent / overview.day_overview_name(day)
@@ -86,31 +83,20 @@ def report_paths(results_dir: Path, stamp: str) -> dict[str, Path]:
 
 
 def refresh(run_id: str, results_dir: Path, stamp: str, final: bool = False) -> None:
-    """Rebuild both overview pages from the database.
+    """Rebuild the lifetime and day overview pages from the database.
 
     `final=True` bypasses the throttle and is used once, from
     `_finalise_pipeline`, after every other output file is written — that call is
     the one that must not be skipped, because it is the only one that sees the
     completed run.
 
-    Cost, for the throttled calls: `matches` now fills from the first employer on,
-    because selection is a streaming per-job cutoff rather than a global top-K
-    resolved at the sentinel. So the row load below is real work for most of a sweep,
-    and what keeps an early refresh cheap is the `snapshot["candidates"]` guard, not
-    an empty table. Do not restore the old claim — a reader who believed it would
-    conclude these calls are free and remove the throttle.
+    `snapshot` is read on every throttled call only for its `in_progress` flag, which
+    is what keeps the pages' meta refresh armed while this sweep runs.
 
-    `snapshot` and `records` are loaded here and handed to the page rather than
-    re-derived inside it. The overview used to load the identical rows a second
-    time, which on a clock-driven refresh is the same query ~300 times a sweep for
-    nothing.
-
-    The day page rides the lifetime throttle, and the reason is the **render**, not the
-    SQL: its queries are `run_id IN (<a day's worth>)` and index-backed, so they are
-    nothing like the lifetime ones. What costs is a third full `build()` of up to 5,300
-    rows. Verifying that the queries are cheap is therefore not a reason to move it onto
-    the fast tick. It shares `_last_lifetime` because the two are always written
-    together, so one timestamp is the honest record of when they last were.
+    The day page is the live one, on the fast tick: it took the slot of the per-run
+    page it replaced, so a tick still renders one page, not two. Its queries are
+    `run_id IN (<a day's worth>)` and index-backed. The lifetime page keeps its slower
+    throttle because its queries group whole tables.
     """
     global _last_refresh, _last_lifetime
 
@@ -122,22 +108,26 @@ def refresh(run_id: str, results_dir: Path, stamp: str, final: bool = False) -> 
     try:
         db = get_db()
         snapshot = data.run_snapshot(db, run_id)
-        # Only pay for the row load once there is something to load. `rows_total`
-        # is a COUNT, so this check is free.
-        records = db.load_all_matches(run_id) if snapshot["candidates"] else []
-        # One indexed read. The lifetime page reads its own totals below, on its
-        # slower throttle, because those group whole tables.
-        progress = db.run_progress(run_id)
-
         targets = report_paths(results_dir, stamp)
-        overview.write(
-            {**data.overview_snapshot(db, run_id, run=snapshot, records=records,
-                                      progress=progress),
-             "ads": db.load_ads([run_id])},
-            targets["run_overview"], stamp,
-        )
-        # The lifetime and day pages ride their own, slower throttle — but never skip
-        # the final write, which is the only one that sees the completed run.
+        day_target = targets.get("day_overview")
+        if day_target is not None:
+            day = run_id_utils.day_of(stamp)
+            day_ids = data.day_run_ids(db, day)
+            # An empty list would render zeros under a heading naming a day that
+            # does have sweeps in it, so skip rather than publish that. It can only
+            # happen if this run is in neither `run_progress` nor `runs`, which a
+            # standalone phase run is not.
+            if day_ids:
+                overview.write(
+                    {**data.overview_snapshot(
+                        db, None, run_ids=day_ids,
+                        live=snapshot.get("in_progress"),
+                        progress=db.lifetime_progress(run_ids=day_ids),
+                    ), "ads": db.load_ads(day_ids)},
+                    day_target, day,
+                )
+        # The lifetime page rides its own, slower throttle — but never skips the
+        # final write, which is the only one that sees the completed run.
         if final or now - _last_lifetime >= LIFETIME_INTERVAL_S:
             _last_lifetime = now
             overview.write(
@@ -146,23 +136,6 @@ def refresh(run_id: str, results_dir: Path, stamp: str, final: bool = False) -> 
                  "ads": db.load_ads()},
                 targets["overview"],
             )
-            day_target = targets.get("day_overview")
-            if day_target is not None:
-                day = run_id_utils.day_of(stamp)
-                day_ids = data.day_run_ids(db, day)
-                # An empty list would render zeros under a heading naming a day that
-                # does have sweeps in it, so skip rather than publish that. It can only
-                # happen if this run is in neither `run_progress` nor `runs`, which a
-                # standalone phase run is not.
-                if day_ids:
-                    overview.write(
-                        {**data.overview_snapshot(
-                            db, None, run_ids=day_ids,
-                            live=snapshot.get("in_progress"),
-                            progress=db.lifetime_progress(run_ids=day_ids),
-                        ), "ads": db.load_ads(day_ids)},
-                        day_target, day,
-                    )
     except Exception:  # noqa: BLE001
         # Never propagate. This is called from inside the pipeline's own callbacks
         # and from its finaliser; an exception here would fail a run whose real

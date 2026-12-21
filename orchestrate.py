@@ -231,16 +231,14 @@ async def _write_run_outputs(run_id: str, results_dir: Path, stamp: str,
                     # never builds a path out of the string "None".
                     "csv": str(csv_path) if csv_path else "",
                     "json": str(json_path),
-                    # The three overview pages. `overview_html` spans every sweep and
+                    # The two overview pages. `overview_html` spans every sweep and
                     # sits at the results root, `day_overview_html` covers this run's
-                    # calendar day and sits in the day folder, `run_overview_html`
-                    # covers this one and sits beside its CSV. Local files — nothing is
-                    # published. The day one is blank rather than None for a run folder
+                    # calendar day and sits in the day folder. There is no per-run
+                    # page. Local files — nothing is published. The day one is blank rather than None for a run folder
                     # that predates the day layout and therefore has no day folder —
                     # same reason as `csv` above.
                     "overview_html": str(report_targets["overview"]),
                     "day_overview_html": str(report_targets.get("day_overview") or ""),
-                    "run_overview_html": str(report_targets["run_overview"]),
                     # False when the sweep did not reach the end. The files above
                     # are still real, just partial, and /apply reads `json` either
                     # way — this is how a reader tells the difference.
