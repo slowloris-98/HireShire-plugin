@@ -298,6 +298,16 @@ rationale inside a `colspan` cell. Four more things about it:
   reopens by `getElementById` at parse time, so a row a paginating script has not
   built yet cannot be restored — which is the bug that script exists to prevent. They
   are capped at `MAX_JOB_ROWS` and bounded in height, not paginated.
+- **Jobs Filtered has its own loader, cap and count.** At lifetime/day scope it was the
+  filtered slice of the score-ranked `load_lifetime_matches` LIMIT, so it held the
+  all-time best scores (old postings crowding out new ones) and its total was
+  `len()` of a capped load — 5,603 shown against 33,327 real on one install.
+  `Database.load_filtered_matches` returns newest posting first plus a SQL `COUNT(*)`
+  over the same WHERE; `MAX_FILTERED_ROWS` (1000) caps it. The picker's LLM sort only
+  reorders those rows.
+- **A duplicate is `cluster_representative`, never `skip_reason`.** The row carries
+  `data-dup` for the Filtered section's "Hide duplicates" box; a sibling inherits its
+  representative's reason, so the reason cannot say "duplicate".
 - **`reason_label` and the applied stamp are `.job-sub` lines, not columns.** The
   labels are whole sentences and the columns are nowrap. Jobs Filtered is the section
   whose entire question is *why*, so dropping its reason would be the worst available

@@ -1712,3 +1712,45 @@ def test_the_two_scripts_do_not_share_a_key(tmp_path):
     html = overview.build(_snapshot(_populated(tmp_path)), RUN)
     assert html.count('KEY = "hs-overview-open"') == 1
     assert html.count('TKEY = "hs-overview-theme"') == 1
+
+
+# --- Jobs Filtered: own cap, true total, newest first, duplicates flagged ---------
+
+
+def test_filtered_is_newest_first_with_an_uncapped_total(tmp_path, monkeypatch):
+    """The lifetime list is filled by posting date, not all-time score, and its total
+    is counted rather than read off a capped load. Shortlisted, free-gate and applied
+    jobs stay out of both."""
+    db = _db(tmp_path)
+    base = datetime(2026, 9, 1, tzinfo=timezone.utc)
+    jobs = []
+    for n in range(6):
+        job = _job(f"f{n}")
+        job.updated_at = base + timedelta(days=n)
+        jobs.append(job)
+    db.insert_jobs(RUN, jobs)
+    for n in range(6):
+        _match(db, RUN, f"f{n}", score=90 - n)   # oldest has the best score
+    _match(db, RUN, "s1", shortlisted=True)
+    _match(db, RUN, "c1", score=0, skipped=True, reason="rerank_below_cutoff")
+    _match(db, RUN, "y1", score=0, skipped=True, reason="yoe_below_requirement")
+    _match(db, RUN, "a1")
+    _apply(db, "a1")
+    monkeypatch.setattr(data, "MAX_FILTERED_ROWS", 3)
+
+    snap = data.overview_snapshot(db)
+    assert snap["filtered_total"] == 6
+    assert [r["job_id"] for r in snap["filtered"]] == ["f5", "f4", "f3"]
+    assert data.overview_snapshot(db, run_ids=[])["filtered_total"] == 0
+
+
+def test_a_cluster_sibling_is_marked_and_the_filtered_section_can_hide_it(tmp_path):
+    db = _populated(tmp_path)
+    rows = {r["job_id"]: r for r in db.load_all_matches(RUN)}
+    assert "data-dup" in overview._job_entry(rows["j4"], 1, False, False)
+    assert "data-dup" in overview._job_entry(rows["j5"], 1, False, False)
+    assert "data-dup" not in overview._job_entry(rows["j2"], 1, False, False)
+    assert 'class="f-dup"' in overview._accordion(
+        "filtered", "Jobs Filtered", [rows["j2"]], 1, hide_dupes=True)
+    assert 'class="f-dup"' not in overview._accordion(
+        "filtered", "Jobs Filtered", [rows["j2"]], 1)

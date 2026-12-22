@@ -4,6 +4,21 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.44.0] — 2026-12-22
+
+### Added
+
+- **Hide duplicates in Jobs Filtered.** A new checkbox beside "Hide declined" hides
+  postings that are copies of another job at the same company.
+
+### Fixed
+
+- **Jobs Filtered shows recent jobs, and its real count.** The section now lists up
+  to 1,000 jobs, newest posting first (was 300, chosen by highest score, so months-old
+  postings crowded out new ones). Its count now covers every filtered job; before, it
+  could be several times too low. "Highest LLM score" in the sort menu still reorders
+  the list.
+
 ## [0.43.0] — 2026-12-21
 
 ### Changed
