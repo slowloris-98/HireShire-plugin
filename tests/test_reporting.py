@@ -332,6 +332,11 @@ class _ReportDB:
             reverse=True,
         )[:limit]
 
+    def load_filtered_matches(self, limit, verdicts, run_ids=None):
+        rows = [r for r in self._all_rows if not r.get("shortlisted")
+                and (r.get("skip_reason") or "") not in verdicts]
+        return rows[:limit], len(rows)
+
     def load_unmatched_jobs(self, run_id, limit, run_ids=None):
         return [{"job_id": "direct:google:99", "board_token": "google",
                  "title": "Barista", "location": "Mountain View, CA",

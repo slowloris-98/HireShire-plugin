@@ -1,13 +1,10 @@
-1. Linkedin ad section looks bad.
-2. Stop making per run dashboard, only daily and overall
+1. Jobs filtered section does nto show all jobs only 300
+2. Jobs filtered should have a option to show non-duplicate jobs like the checkbox for hide declined.
+3. Also, does filtered jobs showing all the scored jobs correctly or missing some, as I can some really old jobs from 2 months back and very less new jobs.
 
 
-1. mark applied is taking a lot of time sometimes, it should be quite quick, maybe like a direct script as I think it starts thinking as it is a skill and if model is a reasoning model it starts thinking
-2. Rippling will take a lot of time for first time users we need a way to not make it overwhelming by maybe using createdOn.
-    - Also does the max_age checked for bamboohr and the other boards as well?
 
 
-3. Rollup for db, logs and daily/hourly dashboard balooning. DB can remain the source of truth.
 4. Add a new phase, linkedin reach out - contact and message composed. User can apply and then reach out.
 
 

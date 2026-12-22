@@ -1402,6 +1402,40 @@ class Database:
             ).fetchone()
         return int(row[0])
 
+    def load_filtered_matches(self, limit: int, verdicts: Sequence[str],
+                              run_ids: Sequence[str] | None = None
+                              ) -> tuple[list[dict], int]:
+        """The overview's `Jobs Filtered` section at lifetime/day scope: rows, and the
+        uncapped count.
+
+        The same partition `data.partition_jobs` makes — scored, no application, not
+        shortlisted, not retired by a free gate (`verdicts`, passed in from
+        `data._FREE_GATE_VERDICTS`) — but newest posting first, so the cap keeps recent
+        jobs rather than the all-time best scores, and counted in SQL because a LIMIT
+        makes `len()` a lie. `updated_at` is what `_match_record` hands out as
+        `posted_at`; its mixed offsets make the string order approximate, and the page
+        re-sorts by epoch.
+        """
+        if run_ids is not None and not run_ids:
+            return [], 0
+        ids = tuple(run_ids or ())
+        marks = ",".join("?" * len(verdicts)) or "NULL"
+        where = (f"WHERE {self._SCORED} AND apply_status IS NULL"
+                 " AND COALESCE(shortlisted, 0) = 0"
+                 f" AND COALESCE(skip_reason, '') NOT IN ({marks})")
+        if ids:
+            where += f" AND {self._in_clause(ids, 'scored_run_id')}"
+        params = (*verdicts, *ids)
+        with self._lock:
+            total = self._conn.execute(
+                f"SELECT COUNT(*) FROM postings {where}", params).fetchone()[0]
+            rows = self._conn.execute(
+                f"SELECT {self._MATCH_COLUMNS} FROM postings {where}"
+                " ORDER BY updated_at IS NULL, updated_at DESC LIMIT ?",
+                (*params, int(limit)),
+            ).fetchall()
+        return [self._match_record(r) for r in rows], int(total)
+
     def load_applied_matches(self, run_id: str | None = None,
                              run_ids: Sequence[str] | None = None) -> list[dict]:
         """Every application, carrying the posting's verdict where it has one.

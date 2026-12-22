@@ -585,6 +585,21 @@ def day_summary(db: Database, run_ids: list[str]) -> dict[str, Any]:
 # takes `Database.count_seen`, because its rows are loaded with a LIMIT.
 MAX_JOB_ROWS = 300
 MAX_TAIL_ROWS = 5000
+# Jobs Filtered is the big section a user scrolls for recent misses, so it gets its
+# own, larger cap and is filled newest posting first rather than best score first.
+MAX_FILTERED_ROWS = 1000
+
+
+def _posted_epoch(record: dict) -> float:
+    """Posting time as epoch seconds for a newest-first sort; 0 when unreadable."""
+    value = record.get("posted_at")
+    try:
+        when = datetime.fromisoformat(str(value))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return when.timestamp()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return 0.0
 
 
 def overview_snapshot(
@@ -662,6 +677,16 @@ def overview_snapshot(
         )
 
     shortlisted, filtered, seen = partition_jobs(rows, applied_ids)
+    if run_id:
+        # One run's rows are all loaded, so the count is exact; only the order changes.
+        filtered.sort(key=_posted_epoch, reverse=True)
+        filtered_total = len(filtered)
+    else:
+        # The limited load above ranks by score, so its filtered slice is the all-time
+        # best, not the newest, and its length is not the section's size.
+        filtered, filtered_total = db.load_filtered_matches(
+            MAX_FILTERED_ROWS + len(attempts), _FREE_GATE_VERDICTS, run_ids=run_ids)
+        filtered = [r for r in filtered if _key(r) not in applied_ids]
     shown_shortlisted = mark_holds(db, shortlisted[:MAX_JOB_ROWS], _company_limit())
 
     # The title-gate rejections — postings nothing ever scored, so `match_json` is
@@ -684,8 +709,8 @@ def overview_snapshot(
         "attention_total": len(attention),
         "shortlisted": shown_shortlisted,
         "shortlisted_total": len(shortlisted),
-        "filtered": filtered[:MAX_JOB_ROWS],
-        "filtered_total": len(filtered),
+        "filtered": filtered[:MAX_FILTERED_ROWS],
+        "filtered_total": filtered_total,
         "seen": seen[:MAX_TAIL_ROWS],
         # Counted, not `len(seen)`: the list stops at MAX_TAIL_ROWS and on a lifetime
         # page the section is routinely larger than that.
