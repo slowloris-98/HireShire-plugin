@@ -130,7 +130,9 @@ overwrite the real date. Pinpoint, Avature and Google publish no date anywhere.
   and it has nothing to win against. Getting this backwards in either direction is a
   real bug: one wastes the funnel, the other permanently discards a job that was only
   unlucky. `rerank_below_top_k` stays listed as retryable for rows written before the
-  split.
+  split. `no_content_text` is a deferral too: the description may still be coming, or
+  its fetch failed, so `_process_batch` holds the job back before the rerank — a
+  title-only logit would retire it as `rerank_below_cutoff`.
 - **The years-of-experience gate is a regex, and that is not a compromise.**
   `hireshire/funnel/experience.py` reads a stated minimum out of the description with
   no model at all. An encoder cannot do this — a bi-encoder pools to one vector and a

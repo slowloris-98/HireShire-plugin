@@ -232,7 +232,8 @@ def _never_scored(record: dict) -> bool:
 # nothing to run, which is what separates the overview page's last section from the
 # one above it. Cluster siblings inherit their representative's reason, so this
 # catches them too — and that is right: nothing judged that cluster.
-_FREE_GATE_VERDICTS = ("rerank_below_cutoff", "yoe_below_requirement")
+# `no_content_text` is a deferral, but like the verdicts it never cleared the gates.
+_FREE_GATE_VERDICTS = ("rerank_below_cutoff", "yoe_below_requirement", "no_content_text")
 
 
 def _key(record: dict) -> tuple[str, str]:
@@ -292,7 +293,7 @@ def partition_jobs(
         else:
             # Everything else cleared both free gates: either the LLM judged it and
             # it missed the threshold, or it never got a call for a reason that says
-            # nothing about relevance — the run's cap, an API error, no description.
+            # nothing about relevance — the run's cap, an API error.
             filtered.append(record)
 
     return shortlisted, filtered, seen

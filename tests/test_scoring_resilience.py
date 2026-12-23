@@ -240,7 +240,7 @@ def test_a_scoring_failure_does_not_retire_a_job(reason):
     assert reason in matcher_mod._RETRYABLE_SKIP_REASONS
 
 
-@pytest.mark.parametrize("reason", ["no_content_text", "llm_skipped", None])
+@pytest.mark.parametrize("reason", ["llm_skipped", None])
 def test_verdicts_still_retire_a_job(reason):
     assert reason not in matcher_mod._RETRYABLE_SKIP_REASONS
 

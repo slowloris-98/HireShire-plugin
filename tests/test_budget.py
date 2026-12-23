@@ -26,6 +26,7 @@ from matcher import (
     CAP_SKIP_REASON,
     CUTOFF_SKIP_REASON,
     DUPLICATE_SKIP_REASON,
+    NO_CONTENT_SKIP_REASON,
     _CallBudget,
     _RETRYABLE_SKIP_REASONS,
     _process_batch,
@@ -116,6 +117,17 @@ def test_a_below_cutoff_job_is_retired_because_the_answer_will_not_change():
 
     assert [r.skip_reason for r in dropped] == [CUTOFF_SKIP_REASON]
     assert CUTOFF_SKIP_REASON not in _RETRYABLE_SKIP_REASONS
+
+
+def test_a_job_without_a_description_is_deferred_and_costs_nothing():
+    """Its text may still be coming, so a title-only score must not retire it. FakeReranker
+    would rank it first, and the cap of 1 shows it takes no call."""
+    empty = make_job("9").model_copy(update={"content_text": None})
+    winners, dropped, _ = run_batch([empty, make_job("5")], min_score=1.0, cap=1)
+
+    assert [j.job_id for j, _ in winners] == ["5"]
+    assert [(r.job_id, r.skip_reason) for r in dropped] == [("9", NO_CONTENT_SKIP_REASON)]
+    assert NO_CONTENT_SKIP_REASON in _RETRYABLE_SKIP_REASONS
 
 
 def test_the_cutoff_drop_keeps_its_score_so_the_user_can_see_how_close_it_came():

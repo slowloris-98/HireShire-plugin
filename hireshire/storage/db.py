@@ -1012,11 +1012,12 @@ class Database:
         read the description and said no) and `yoe_below_requirement` (the posting
         asks for more years than the resume shows). Cluster siblings are out too, for
         the reason the matcher leaves them out: they were grouped after the rerank and
-        never competed for a slot.
+        never competed for a slot. `no_content_text` is out because nothing has read
+        the posting yet: it is held back before the rerank until it has a description.
 
         What stays in is deliberate. A row that cleared both gates and then failed for
         a reason that is not about relevance — `llm_call_cap_reached` (a deferral; the
-        job returns next sweep), `api_error`, `no_content_text` — *is* relevant. The
+        job returns next sweep), `api_error` — *is* relevant. The
         run merely ran out of calls or broke.
 
         This is computed from rows rather than read out of the phase blob because that
@@ -1028,7 +1029,7 @@ class Database:
         """
         return (
             "COALESCE(skip_reason,'') "
-            "NOT IN ('rerank_below_cutoff','yoe_below_requirement') "
+            "NOT IN ('rerank_below_cutoff','yoe_below_requirement','no_content_text') "
             f"AND NOT ({self._sibling_sql()})"
         )
 

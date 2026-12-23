@@ -104,7 +104,7 @@ without reading its file in `docs/dev/` first.
 
 **Verdicts and deferrals** (`funnel.md`, `applier.md`)
 - A job is retired on a **verdict**, never on a deferral or error. Retryable:
-  `llm_call_cap_reached`, launch failures, browser-unavailable sessions, per-company
+  `llm_call_cap_reached`, `no_content_text`, launch failures, browser-unavailable sessions, per-company
   cap holds. Verdicts: `rerank_below_cutoff`, `yoe_below_requirement`,
   `duplicate_of_cluster`, `excluded`, `location_mismatch`, ambiguous apply endings.
 - **No retry counters**, anywhere. The backlog window closing (`EXPIRED_STATUS`) is

@@ -570,6 +570,16 @@ def test_a_yoe_drop_is_not_a_relevant_job(tmp_path):
     assert counts["relevant"] == 2
 
 
+def test_a_job_without_a_description_is_seen_but_not_relevant(tmp_path):
+    """Nothing has read it yet: the tile and the section must both say so."""
+    db = _populated(tmp_path)
+    _match(db, RUN, "j6", score=0, skipped=True, reason="no_content_text")
+    db.insert_jobs(RUN, [_job("j6")])
+
+    assert db.overview_counts(RUN)["relevant"] == 2
+    assert _section_of(_snapshot(db), "j6") == ["seen"]
+
+
 def test_a_call_cap_drop_is_still_a_relevant_job(tmp_path):
     """The other side of that line, and the reason the rule is a list of two reasons
     rather than "anything skipped". A cap drop is a deferral, not a verdict."""

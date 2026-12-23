@@ -4,6 +4,15 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.45.1] — 2026-12-22
+
+### Fixed
+
+- **Jobs with no description are checked again.** A posting whose description was
+  still missing, or could not be fetched, was judged on its title and dropped for
+  good. It is now listed under Total Jobs Seen as "No description" and looked at again
+  on the next sweep, for as long as it stays inside your age window.
+
 ## [0.44.0] — 2026-12-22
 
 ### Added

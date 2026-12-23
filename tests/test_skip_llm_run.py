@@ -107,6 +107,16 @@ def run_queue_mode(jobs, db=None):
     return asyncio.run(go())
 
 
+def test_a_job_is_checked_again_once_its_description_appears(harness):
+    job = make_job("j1", "Account Manager")
+    empty = job.model_copy(update={"content_text": None})
+
+    assert run_queue_mode([empty], db=harness) == []
+    assert ("acme", "j1") not in harness.seen_ids()
+
+    assert [j.job_id for _, j in run_queue_mode([job], db=harness)] == ["j1"]
+
+
 def test_results_are_emitted_before_the_sweep_finishes(harness):
     """The streaming claim, and the only test that can catch it regressing.
 
