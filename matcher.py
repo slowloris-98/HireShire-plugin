@@ -40,7 +40,9 @@ from hireshire.matcher.scorer import (
     SCORING_ERROR_SKIP_REASONS,
     JobScorer,
     MatchResult,
+    final_score,
     make_backend,
+    role_match,
 )
 from hireshire.matcher.seen import SeenStore
 from hireshire.matcher.store import MatchStore, is_shortlisted
@@ -93,6 +95,10 @@ YOE_SKIP_REASON = "yoe_below_requirement"
 # re-deriving a score it already has.
 DUPLICATE_SKIP_REASON = "duplicate_of_cluster"
 
+# The posting has no description: not written yet, or the detail fetch failed. A
+# deferral, so the next sweep looks again.
+NO_CONTENT_SKIP_REASON = "no_content_text"
+
 # Reasons that must NOT retire a job_id into seen_jobs. A cap drop is the whole
 # point here: max_age_hours=24 with a 4h poll means a job resurfaces in ~6 sweeps,
 # and one that arrived after the budget ran out should get another shot in a quieter
@@ -102,14 +108,14 @@ DUPLICATE_SKIP_REASON = "duplicate_of_cluster"
 # *deferral*. The scoring-failure reasons below are here because they once weren't —
 # a broken `--json-schema` argument failed all 100 scoring calls in a run and
 # permanently retired every one of them, so fixing the flag would not have brought
-# them back. `no_content_text` and `llm_skipped` stay retiring: those are facts about
-# the job.
+# them back. `llm_skipped` stays retiring: that is a fact about the job.
 #
 # `CUTOFF_SKIP_REASON` is deliberately absent. It is the one drop that IS a verdict —
 # see its definition above. `BUDGET_SKIP_REASON` stays listed so rows written by
 # older runs, which are deferrals, are not retired now that nothing writes it.
 _RETRYABLE_SKIP_REASONS = (
-    {CAP_SKIP_REASON, BUDGET_SKIP_REASON} | set(SCORING_ERROR_SKIP_REASONS)
+    {CAP_SKIP_REASON, BUDGET_SKIP_REASON, NO_CONTENT_SKIP_REASON}
+    | set(SCORING_ERROR_SKIP_REASONS)
 )
 
 
@@ -292,6 +298,16 @@ def _apply_rerank_scores(
     return result
 
 
+def _apply_role_match(
+    result: MatchResult, encoder_score: float | None, rerank_score: float | None, min_score: float
+) -> None:
+    """Add the role-match half to a judged result. A failed or skipped one has none."""
+    if result.skipped or result.requirements_score is None:
+        return
+    result.role_match_score = role_match(encoder_score, rerank_score, min_score)
+    result.relevance_score = final_score(result.requirements_score, result.role_match_score)
+
+
 def _yoe_required(job: Job) -> float | None:
     """What this posting asks for in years, or None if it says nothing.
 
@@ -442,8 +458,14 @@ async def _process_batch(
     verdict. Everything passes to the cap in that case, which is the old
     arbitrary-but-bounded behaviour.
     """
+    # Scoring a bare title would retire a posting whose description is still coming.
+    dropped = [
+        filtered_result(j, NO_CONTENT_SKIP_REASON, run_id)
+        for j in candidates if not j.content_text
+    ]
+    candidates = [j for j in candidates if j.content_text]
     if not candidates:
-        return [], [], {}
+        return [], dropped, {}
 
     scores = await reranker.rank(candidates)
     by_id = {job.job_id: score for job, score in zip(candidates, scores)}
@@ -468,7 +490,6 @@ async def _process_batch(
     representatives.sort(key=lambda pair: by_id[pair[0].job_id], reverse=True)
 
     winners: list[tuple[Job, float]] = []
-    dropped: list[MatchResult] = []
     siblings: dict[str, list[tuple[Job, float]]] = {}
 
     yoe_gated = bool(exp_cfg and exp_cfg.enabled and exp_cfg.candidate_years > 0)
@@ -697,6 +718,10 @@ async def main(
                 breaker.last_error = scorer.last_error or breaker.last_error
             breaker.record(result)
         _apply_rerank_scores(result, score, cluster_size, _yoe_required(job))
+        # An unusable reranker reports 0.0 for everything: no information, not a poor fit.
+        _apply_role_match(
+            result, encoder_scores.get(job.job_id), score if reranker.usable else None, min_score
+        )
         await persist(result)
         # In queue mode, forward shortlisted (result, job) pairs immediately
         if out_queue is not None and is_shortlisted(result, settings.threshold):

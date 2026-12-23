@@ -35,10 +35,12 @@ from hireshire.storage.db import (DECLINED_BY_USER, PHASE_MATCH, PHASE_PIPELINE,
 
 logger = logging.getLogger(__name__)
 
-# The rubric the scoring prompt actually imposes, from hireshire/matcher/prompts.py.
-# Duplicated here rather than imported because prompts.py is a prompt module, and a
-# renderer importing it would make the prompt text a report dependency.
+# How `relevance_score` is built, from hireshire/matcher/scorer.py. The first two add up
+# to it. The three categories carry points only on rows judged before the checklist was
+# scored in code; on newer rows they show their rationale alone.
 RUBRIC = (
+    ("requirements_score", None, "Requirements met", 60),
+    ("role_match_score", None, "Role match", 40),
     ("core_skills_score", "core_skills_rationale", "Core skills", 40),
     ("experience_score", "experience_rationale", "Relevant experience", 40),
     ("education_bonus_score", "education_rationale", "Education & nice-to-haves", 20),
@@ -230,7 +232,8 @@ def _never_scored(record: dict) -> bool:
 # nothing to run, which is what separates the overview page's last section from the
 # one above it. Cluster siblings inherit their representative's reason, so this
 # catches them too — and that is right: nothing judged that cluster.
-_FREE_GATE_VERDICTS = ("rerank_below_cutoff", "yoe_below_requirement")
+# `no_content_text` is a deferral, but like the verdicts it never cleared the gates.
+_FREE_GATE_VERDICTS = ("rerank_below_cutoff", "yoe_below_requirement", "no_content_text")
 
 
 def _key(record: dict) -> tuple[str, str]:
@@ -290,7 +293,7 @@ def partition_jobs(
         else:
             # Everything else cleared both free gates: either the LLM judged it and
             # it missed the threshold, or it never got a call for a reason that says
-            # nothing about relevance — the run's cap, an API error, no description.
+            # nothing about relevance — the run's cap, an API error.
             filtered.append(record)
 
     return shortlisted, filtered, seen

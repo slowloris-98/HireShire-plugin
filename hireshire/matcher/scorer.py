@@ -187,8 +187,8 @@ def _clamp(value, low: int, high: int):
 #
 # This is the checklist half of evidence-anchored scoring: the judge commits to a
 # discrete, quotable decision per requirement *before* it writes any rationale or picks
-# any band, so the bands are conditioned on the evidence rather than the other way
-# round. The gates that act on it live in `score_bands`, in Python.
+# any prose, so the rationales are conditioned on the evidence rather than the other
+# way round. `score_checklist` turns it into the score, in Python.
 #
 # Comments rather than docstrings on both wire models, deliberately: pydantic copies a
 # class docstring into the JSON schema's `description`, and that schema is sent to the
@@ -196,7 +196,7 @@ def _clamp(value, low: int, high: int):
 # reader. `tests/test_scoring_cost.py` fails the build if a description creeps back.
 class RequirementCheck(BaseModel):
     requirement: str = _bounded_text(80, "The requirement as the posting states it.")
-    criterion: Literal["skills", "experience", "education"]
+    criterion: Literal["skills", "experience", "education", "eligibility"]
     mandatory: bool
     evidence: str = _bounded_text(
         120, "A verbatim quote from the resume, or an empty string when there is none."
@@ -219,27 +219,22 @@ class RequirementCheck(BaseModel):
         return _clamp(v, 0, 2)
 
 
-# What the judge emits. Not what is stored — see `score_bands` and `MatchResult`.
+# What the judge emits. Not what is stored — see `score_checklist` and `MatchResult`.
 #
 # **Field order is generation order, and it is the design.** Structured output is
-# produced front to back, so each `*_rationale` sits before its `*_band` and the
-# checklist before both: the model reasons, then commits. This used to be the other way
-# round (`core_skills_score` first), which had the judge pick a number and then write
-# prose to justify it. `tests/test_scoring_cost.py` pins the order.
+# produced front to back, so the checklist sits before the prose that explains it.
+# `tests/test_scoring_bands.py` pins the order.
 #
-# Bands are 0-5 rather than points out of 40 because wide scales cluster on round
-# numbers and align worse with human raters. `years_experience_required` is gone:
-# funnel/experience.py reads that from the description for free, before this call.
+# There is no number here on purpose: the judge marks evidence and the code scores it.
+# `years_experience_required` is gone: funnel/experience.py reads that from the
+# description for free, before this call.
 class ScoringSchema(BaseModel):
     requirements: list[RequirementCheck] = _bounded_list(
         6, "At most 6 requirements the posting states, most important first."
     )
     core_skills_rationale: str = _bounded_text(200, "What matched and what was missing.")
-    core_skills_band: int = _bounded_int(0, 5, "The anchored band, 0-5.")
     experience_rationale: str = _bounded_text(200, "What matched and what was missing.")
-    experience_band: int = _bounded_int(0, 5, "The anchored band, 0-5.")
     education_rationale: str = _bounded_text(200, "What matched and what was missing.")
-    education_band: int = _bounded_int(0, 5, "The anchored band, 0-5.")
     match_reasons: list[str] = _bounded_list(3, "At most 3 short reasons for.")
     disqualifiers: list[str] = _bounded_list(3, "At most 3 short reasons against.")
     recommend: bool
@@ -256,46 +251,32 @@ class ScoringSchema(BaseModel):
     def _clip_rationales(cls, v):
         return _clip(v, 200)
 
-    @field_validator("core_skills_band", "experience_band", "education_band", mode="before")
-    @classmethod
-    def _clamp_bands(cls, v):
-        return _clamp(v, 0, 5)
+
+# The two halves of `relevance_score`. `reporting.data.RUBRIC` shows both, so they are
+# rounded separately and the bars add up to the number beside them.
+REQUIREMENTS_MAX = 60
+ROLE_MATCH_MAX = 40
+_CREDIT = {0: 0.0, 1: 0.7, 2: 1.0}
+_PREFERRED_WEIGHT = 0.5
+# shortcut: how far above the user's own `min_score` a description logit counts as a
+# full match. Measured on one user; revisit if other professions' logits bunch.
+_RERANK_SPAN = 5.0
 
 
-# Points each criterion is worth once stored. These are the maxima `MatchResult`, the
-# overview page (`reporting.data.RUBRIC`) and every existing `matches` row are built
-# on, so the bands are mapped back into them rather than the other way round — which
-# is what lets the judge's scale change without the stored schema changing at all.
-_CRITERION_MAX = {"skills": 40, "experience": 40, "education": 20}
-_BAND_FIELD = {
-    "skills": "core_skills_band",
-    "experience": "experience_band",
-    "education": "education_band",
-}
-# A criterion with a mandatory requirement the resume shows no evidence for cannot
-# score above this band — the anchor the prompt itself gives band 2.
-_MANDATORY_CAP_BAND = 2
-
-
-def score_bands(result: ScoringSchema) -> dict:
-    """Turn the judge's checklist and bands into the stored verdict.
-
-    All the arithmetic lives here, none of it in the prompt. prompts.py's second
-    editing rule asks for flat arithmetic because a wrong cap is invisible — the
-    number still looks like a score. Moving it into code makes it impossible to get
-    wrong rather than merely unlikely.
-
-    Three steps, in this order:
+def score_checklist(result: ScoringSchema) -> dict:
+    """Turn the judge's checklist into the stored verdict.
 
     1. **Evidence gate.** `met: 2` with no quote is demoted to 1, and `met: 0` has any
        text in `evidence` cleared, because that text is a remark ("no MBA listed"),
        not a quote. Grounding is enforced, not requested.
-    2. **Mandatory cap.** A criterion holding a mandatory item at `met: 0` is capped at
-       `_MANDATORY_CAP_BAND`, **once**, however many such items it holds. The cap is
-       appended to that criterion's rationale, because the overview page shows the
-       rationale beside the capped number and a "strong match" over 16/40 would
-       otherwise read as a bug.
-    3. **Scale.** `band * max // 5` — exact on both 40 and 20, so no rounding.
+    2. **Weighted average** over the items, a preferred one counting half. Partial
+       earns 70%, so several partials cost more than one.
+    3. **Eligibility is kept but never scored.** Sponsorship says nothing about fit.
+
+    A posting with nothing to score earns 0, not a pass: "General Application" pages
+    used to land on exactly 80.
+
+    `relevance_score` here is requirements only; `matcher.py` adds the role match.
     """
     checks = []
     for item in result.requirements:
@@ -307,39 +288,51 @@ def score_bands(result: ScoringSchema) -> dict:
             evidence = ""
         checks.append(item.model_copy(update={"met": met, "evidence": evidence}))
 
-    rationale = {
-        "skills": result.core_skills_rationale,
-        "experience": result.experience_rationale,
-        "education": result.education_rationale,
-    }
-    scores = {}
-    for criterion, maximum in _CRITERION_MAX.items():
-        band = getattr(result, _BAND_FIELD[criterion])
-        missing = [
-            c.requirement for c in checks
-            if c.criterion == criterion and c.mandatory and c.met == 0
-        ]
-        if missing and band > _MANDATORY_CAP_BAND:
-            band = _MANDATORY_CAP_BAND
-            named = "; ".join(missing)
-            rationale[criterion] = (
-                f"{rationale[criterion]} [Capped: no evidence for mandatory {named}.]"
-            ).strip()
-        scores[criterion] = band * maximum // 5
+    earned = possible = 0.0
+    for c in checks:
+        if c.criterion == "eligibility":
+            continue
+        weight = 1.0 if c.mandatory else _PREFERRED_WEIGHT
+        earned += weight * _CREDIT[c.met]
+        possible += weight
+    requirements_score = round(REQUIREMENTS_MAX * earned / possible) if possible else 0
 
     return {
-        "relevance_score": min(100, sum(scores.values())),
+        "relevance_score": final_score(requirements_score, None),
+        "requirements_score": requirements_score,
         "requirements": [c.model_dump() for c in checks],
-        "core_skills_score": scores["skills"],
-        "core_skills_rationale": rationale["skills"],
-        "experience_score": scores["experience"],
-        "experience_rationale": rationale["experience"],
-        "education_bonus_score": scores["education"],
-        "education_rationale": rationale["education"],
+        "core_skills_rationale": result.core_skills_rationale,
+        "experience_rationale": result.experience_rationale,
+        "education_rationale": result.education_rationale,
         "match_reasons": result.match_reasons,
         "disqualifiers": result.disqualifiers,
         "recommend": result.recommend,
     }
+
+
+def role_match(
+    encoder_score: float | None, rerank_score: float | None, min_score: float
+) -> int | None:
+    """0-40 for how close the job is to the user's target roles; None if unmeasured.
+
+    The HIGHER of title and description similarity, so a job is not marked down for a
+    title nobody has used before when its description fits.
+    """
+    similarities = []
+    if encoder_score is not None:
+        similarities.append(encoder_score)
+    if rerank_score is not None:
+        similarities.append((rerank_score - min_score) / _RERANK_SPAN)
+    if not similarities:
+        return None
+    return round(ROLE_MATCH_MAX * min(1.0, max(0.0, *similarities)))
+
+
+def final_score(requirements_score: int, role_match_score: int | None) -> int:
+    """The 0-100 `relevance_score`. Requirements alone when the role is unmeasured."""
+    if role_match_score is None:
+        return round(100 * requirements_score / REQUIREMENTS_MAX)
+    return requirements_score + role_match_score
 
 
 class MatchResult(BaseModel):
@@ -392,15 +385,20 @@ class MatchResult(BaseModel):
     # question for free — and nothing renders it. It stays, like `rerank_score_wide`,
     # because rows written before the change carry it in `raw_json`.
     years_experience_required: Optional[float] = None
-    # The judge's evidence checklist after `score_bands` has gated it: one dict per
+    # The judge's evidence checklist after `score_checklist` has gated it: one dict per
     # requirement, with the quote it rests on. Stored only in `raw_json`; it is the
     # answer to "why this number" that the three rationales summarise.
     requirements: list[dict] = []
-    core_skills_score: int = 0
+    # The two halves of `relevance_score`, 0-60 and 0-40.
+    requirements_score: Optional[int] = None
+    role_match_score: Optional[int] = None
+    # The three category scores belong to rows judged before the checklist was scored
+    # in code. Nothing writes them now; the rationales beside them are still written.
+    core_skills_score: Optional[int] = None
     core_skills_rationale: str = ""
-    experience_score: int = 0
+    experience_score: Optional[int] = None
     experience_rationale: str = ""
-    education_bonus_score: int = 0
+    education_bonus_score: Optional[int] = None
     education_rationale: str = ""
     match_reasons: list[str]
     disqualifiers: list[str]
@@ -1109,4 +1107,4 @@ class JobScorer:
             self.last_error_was_launch = isinstance(exc, CLILaunchError)
             return base.model_copy(update={"skipped": True, "skip_reason": "api_error"})
 
-        return base.model_copy(update=score_bands(result))
+        return base.model_copy(update=score_checklist(result))

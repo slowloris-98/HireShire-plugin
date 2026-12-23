@@ -326,13 +326,18 @@ def rubric_rows(job: dict, rubric) -> str:
         rationale = job.get(rationale_key)
         if value is None and not rationale:
             continue
+        # No number means the category is explained but not scored: prose, no empty bar.
+        pts = track = ""
+        if value is not None:
+            pts = f'<span class="pts"><b>{num(value)}</b><span class="denom">/{maximum}</span></span>'
+            track = (
+                f'<div class="track"><div class="fill" '
+                f'style="width:{pct(value, maximum):.1f}%"></div></div>'
+            )
+        prose = f'<p class="prose">{e(rationale or "—")}</p>' if rationale_key else ""
         rows.append(
             f'<section class="rubric"><header class="rubric-head">'
-            f"<h4>{e(label)}</h4>"
-            f'<span class="pts"><b>{num(value)}</b><span class="denom">/{maximum}</span></span>'
-            f"</header>"
-            f'<div class="track"><div class="fill" style="width:{pct(value, maximum):.1f}%"></div></div>'
-            f'<p class="prose">{e(rationale or "—")}</p></section>'
+            f"<h4>{e(label)}</h4>{pts}</header>{track}{prose}</section>"
         )
     return "".join(rows)
 

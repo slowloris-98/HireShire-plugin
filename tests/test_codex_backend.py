@@ -32,9 +32,9 @@ from hireshire.matcher.scorer import (
 
 _ANSWER = {
     "requirements": [],
-    "core_skills_rationale": "ok", "core_skills_band": 5,
-    "experience_rationale": "ok", "experience_band": 4,
-    "education_rationale": "ok", "education_band": 1,
+    "core_skills_rationale": "ok",
+    "experience_rationale": "ok",
+    "education_rationale": "ok",
     "match_reasons": [], "disqualifiers": [], "recommend": True,
 }
 _USAGE = {"input_tokens": 3000, "cached_input_tokens": 2500, "cache_write_input_tokens": 0,
@@ -112,7 +112,7 @@ def test_the_call_is_a_headless_read_only_exec_with_the_schema_by_path(monkeypat
     _, result, captured = _score(monkeypatch, [(0, _ok_stream())])
     argv = list(captured["calls"][0]["argv"])
 
-    assert isinstance(result, ScoringSchema) and result.core_skills_band == 5
+    assert isinstance(result, ScoringSchema) and result.core_skills_rationale == "ok"
     assert argv[1] == "exec" and argv[-1] == "-"
     for flag in ("--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config"):
         assert flag in argv
@@ -205,7 +205,7 @@ def test_the_schema_is_in_openai_strict_dialect():
 def test_the_last_agent_message_is_the_answer():
     """#19816: the schema also shapes intermediate messages, so the first
     schema-shaped message is not necessarily the answer."""
-    early = dict(_ANSWER, core_skills_band=0)
+    early = dict(_ANSWER, core_skills_rationale="early")
     stream = _events(
         {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(early)}},
         {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(_ANSWER)}},
@@ -213,7 +213,7 @@ def test_the_last_agent_message_is_the_answer():
     )
     answer, usage, error = codex_cli.parse_events(b"not json\n" + stream)
 
-    assert json.loads(answer)["core_skills_band"] == 5
+    assert json.loads(answer)["core_skills_rationale"] == "ok"
     assert usage == _USAGE and error is None
 
 

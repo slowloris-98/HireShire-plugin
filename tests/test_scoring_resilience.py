@@ -63,9 +63,9 @@ def test_the_cli_receives_the_schema_itself_not_a_path(monkeypatch):
             async def communicate(self, input=None):
                 payload = ScoringSchema(
                     requirements=[],
-                    core_skills_rationale="ok", core_skills_band=5,
-                    experience_rationale="ok", experience_band=4,
-                    education_rationale="ok", education_band=1,
+                    core_skills_rationale="ok",
+                    experience_rationale="ok",
+                    education_rationale="ok",
                     match_reasons=[], disqualifiers=[], recommend=True,
                 ).model_dump_json()
                 return json.dumps({"result": payload}).encode(), b""
@@ -125,9 +125,9 @@ def _scripted_backend(monkeypatch, exit_codes: list[int], fail_stdout: bytes = b
                     return fail_stdout, b""
                 payload = ScoringSchema(
                     requirements=[],
-                    core_skills_rationale="ok", core_skills_band=5,
-                    experience_rationale="ok", experience_band=4,
-                    education_rationale="ok", education_band=1,
+                    core_skills_rationale="ok",
+                    experience_rationale="ok",
+                    education_rationale="ok",
                     match_reasons=[], disqualifiers=[], recommend=True,
                 ).model_dump_json()
                 return json.dumps({"result": payload}).encode(), b""
@@ -240,7 +240,7 @@ def test_a_scoring_failure_does_not_retire_a_job(reason):
     assert reason in matcher_mod._RETRYABLE_SKIP_REASONS
 
 
-@pytest.mark.parametrize("reason", ["no_content_text", "llm_skipped", None])
+@pytest.mark.parametrize("reason", ["llm_skipped", None])
 def test_verdicts_still_retire_a_job(reason):
     assert reason not in matcher_mod._RETRYABLE_SKIP_REASONS
 
