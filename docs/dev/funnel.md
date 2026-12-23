@@ -236,6 +236,34 @@ overwrite the real date. Pinpoint, Avature and Google publish no date anywhere.
   shared one verdict and one application before this guard.
 
 
+## The score
+
+**The judge marks a checklist; code computes the number.** `scorer.score_checklist`
+gives up to 60 points for the requirements the resume shows (met 1, partial 0.7,
+missing 0; a preferred item counts half), and `matcher._apply_role_match` adds up to 40
+for role match. Bands and the mandatory cap are gone, and should not come back:
+
+- The judge contradicted itself. On 521 of 10,248 verdicts its band was lower than its
+  own checklist supports; one job had every skill marked met and got 24/40.
+- One unmet mandatory item capped a category at 16/40, so one gap sank a good job.
+- An empty checklist scored exactly 80, which is how "General Application" pages and a
+  "TESTING JOB 123" were applied to. Nothing to score now earns 0 of the 60.
+
+**Role match takes the HIGHER of title and description similarity**, never the title
+alone: employers invent titles, and a new one must not sink a job whose description
+fits. Title is the raw bi-encoder cosine. Description is `(logit - min_score) / 5`,
+anchored on the user's own cutoff because the logit is personal. The 5 was measured on
+one user. An unusable reranker reports 0.0, which is passed as None, not as a poor fit.
+
+**`eligibility` items are recorded and never scored** — work authorization, sponsorship,
+citizenship. Zendrop's "no visa sponsorship" was filed as unmet education and cost 8
+points on a posting that asks for no degree. The judge labels them and the code skips
+them, so the exclusion can be tested. Licences and clearances stay under skills.
+
+Replayed on 39 jobs one user applied to by hand and 5,377 others, a threshold of 70
+caught 26 of the 39 at about 84 jobs a day; the old score caught 12 at that volume. That
+is one user and one day, and the formula was chosen on the same jobs.
+
 ## The codex judge
 
 - **The `codex` judge is `codex exec`, and five things about it were learned by

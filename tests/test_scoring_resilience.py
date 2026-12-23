@@ -63,9 +63,9 @@ def test_the_cli_receives_the_schema_itself_not_a_path(monkeypatch):
             async def communicate(self, input=None):
                 payload = ScoringSchema(
                     requirements=[],
-                    core_skills_rationale="ok", core_skills_band=5,
-                    experience_rationale="ok", experience_band=4,
-                    education_rationale="ok", education_band=1,
+                    core_skills_rationale="ok",
+                    experience_rationale="ok",
+                    education_rationale="ok",
                     match_reasons=[], disqualifiers=[], recommend=True,
                 ).model_dump_json()
                 return json.dumps({"result": payload}).encode(), b""
@@ -125,9 +125,9 @@ def _scripted_backend(monkeypatch, exit_codes: list[int], fail_stdout: bytes = b
                     return fail_stdout, b""
                 payload = ScoringSchema(
                     requirements=[],
-                    core_skills_rationale="ok", core_skills_band=5,
-                    experience_rationale="ok", experience_band=4,
-                    education_rationale="ok", education_band=1,
+                    core_skills_rationale="ok",
+                    experience_rationale="ok",
+                    education_rationale="ok",
                     match_reasons=[], disqualifiers=[], recommend=True,
                 ).model_dump_json()
                 return json.dumps({"result": payload}).encode(), b""

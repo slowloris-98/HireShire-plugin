@@ -40,7 +40,9 @@ from hireshire.matcher.scorer import (
     SCORING_ERROR_SKIP_REASONS,
     JobScorer,
     MatchResult,
+    final_score,
     make_backend,
+    role_match,
 )
 from hireshire.matcher.seen import SeenStore
 from hireshire.matcher.store import MatchStore, is_shortlisted
@@ -290,6 +292,16 @@ def _apply_rerank_scores(
         result.yoe_required = yoe_required
     result.cluster_size = cluster_size
     return result
+
+
+def _apply_role_match(
+    result: MatchResult, encoder_score: float | None, rerank_score: float | None, min_score: float
+) -> None:
+    """Add the role-match half to a judged result. A failed or skipped one has none."""
+    if result.skipped or result.requirements_score is None:
+        return
+    result.role_match_score = role_match(encoder_score, rerank_score, min_score)
+    result.relevance_score = final_score(result.requirements_score, result.role_match_score)
 
 
 def _yoe_required(job: Job) -> float | None:
@@ -697,6 +709,10 @@ async def main(
                 breaker.last_error = scorer.last_error or breaker.last_error
             breaker.record(result)
         _apply_rerank_scores(result, score, cluster_size, _yoe_required(job))
+        # An unusable reranker reports 0.0 for everything: no information, not a poor fit.
+        _apply_role_match(
+            result, encoder_scores.get(job.job_id), score if reranker.usable else None, min_score
+        )
         await persist(result)
         # In queue mode, forward shortlisted (result, job) pairs immediately
         if out_queue is not None and is_shortlisted(result, settings.threshold):

@@ -15,7 +15,7 @@ Pinned here, all of them silent when they break:
   * the wire schema carries no docstrings, since it is sent on every call;
   * `structured_output` is read, so the current CLI's payload is actually found.
 
-How the judge's bands become stored scores is in `test_scoring_bands.py`.
+How the judge's checklist becomes the stored score is in `test_scoring_bands.py`.
 """
 from __future__ import annotations
 
@@ -61,9 +61,9 @@ class RecordingBackend:
         self.system_prompt = system_prompt
         return ScoringSchema(
             requirements=[],
-            core_skills_rationale="ok", core_skills_band=4,
-            experience_rationale="ok", experience_band=4,
-            education_rationale="ok", education_band=3,
+            core_skills_rationale="ok",
+            experience_rationale="ok",
+            education_rationale="ok",
             match_reasons=[], disqualifiers=[], recommend=True,
         )
 
@@ -141,9 +141,9 @@ def _backend(monkeypatch, captured, payload):
 _OK = {
     "structured_output": {
         "requirements": [],
-        "core_skills_rationale": "ok", "core_skills_band": 5,
-        "experience_rationale": "ok", "experience_band": 4,
-        "education_rationale": "ok", "education_band": 1,
+        "core_skills_rationale": "ok",
+        "experience_rationale": "ok",
+        "education_rationale": "ok",
         "match_reasons": [], "disqualifiers": [], "recommend": True,
     },
     "total_cost_usd": 0.031,
@@ -210,7 +210,7 @@ def test_the_structured_output_key_is_read(monkeypatch):
     backend = _backend(monkeypatch, captured, _OK)
     result = asyncio.run(backend.call("prompt", "system"))
 
-    assert result.core_skills_band == 5
+    assert result.core_skills_rationale == "ok"
 
 
 @pytest.mark.parametrize("key", ["result", "response", "content", "output"])
@@ -219,7 +219,7 @@ def test_older_payload_keys_still_work(monkeypatch, key):
     payload = {key: json.dumps(_OK["structured_output"])}
     backend = _backend(monkeypatch, captured, payload)
 
-    assert asyncio.run(backend.call("p", "s")).core_skills_band == 5
+    assert asyncio.run(backend.call("p", "s")).core_skills_rationale == "ok"
 
 
 # --- the meters ------------------------------------------------------------

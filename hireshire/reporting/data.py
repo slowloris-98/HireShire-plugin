@@ -35,10 +35,12 @@ from hireshire.storage.db import (DECLINED_BY_USER, PHASE_MATCH, PHASE_PIPELINE,
 
 logger = logging.getLogger(__name__)
 
-# The rubric the scoring prompt actually imposes, from hireshire/matcher/prompts.py.
-# Duplicated here rather than imported because prompts.py is a prompt module, and a
-# renderer importing it would make the prompt text a report dependency.
+# How `relevance_score` is built, from hireshire/matcher/scorer.py. The first two add up
+# to it. The three categories carry points only on rows judged before the checklist was
+# scored in code; on newer rows they show their rationale alone.
 RUBRIC = (
+    ("requirements_score", None, "Requirements met", 60),
+    ("role_match_score", None, "Role match", 40),
     ("core_skills_score", "core_skills_rationale", "Core skills", 40),
     ("experience_score", "experience_rationale", "Relevant experience", 40),
     ("education_bonus_score", "education_rationale", "Education & nice-to-haves", 20),

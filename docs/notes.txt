@@ -18,3 +18,7 @@ Debug:
 monitor dies after 2 hours. we need a system that can run for long sessions like 24 hrs - git bash
 
 
+1. updated at vs actual date - enable LLM rescoring when updated at changes
+2. sponsorship not required or citizen shio should not me a scoring metric
+3. score should be calculated in code not by llm as it has made mistaked before
+4. Jobs with no jd should be kept for checking later as it might be in the middle of adding decription.

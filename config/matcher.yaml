@@ -1,9 +1,8 @@
 settings:
-  # min relevance_score (0-100) to shortlist a job. The judge now picks a 0-5 band per
-  # category and the score is built from those, so it moves in steps of 8 (skills,
-  # experience) and 4 (education) rather than any integer. A threshold carried over
-  # from before that change will not shortlist the same share of jobs — re-check it
-  # against a real run.
+  # min relevance_score (0-100) to shortlist a job. The score is 60 points for how much
+  # of the posting's requirements the resume shows and 40 for how close the job is to
+  # your target roles, worked out in code. It runs higher than scores from before 0.45,
+  # so a threshold carried over lets more jobs through — re-check it on a real run.
   threshold: 75
   concurrency: 4             # parallel LLM calls
   provider: claude_code      # claude_code (your Claude subscription) / codex (your ChatGPT plan) / openai / anthropic / gemini

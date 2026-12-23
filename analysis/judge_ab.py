@@ -67,7 +67,7 @@ PICKS = [
 ARMS = {
     # model, effort, and the ScoringSchema field that proves the right code was imported
     "old": ("claude-sonnet-5", "medium", "years_experience_required"),
-    "new": ("claude-sonnet-5", "low", "core_skills_band"),
+    "new": ("claude-sonnet-5", "low", "requirements"),
 }
 
 

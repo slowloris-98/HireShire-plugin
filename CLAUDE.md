@@ -131,6 +131,8 @@ without reading its file in `docs/dev/` first.
   no stemming. Setup drafts bare single words, profession-checked, all spellings.
 - `min_score` is a personal raw logit; tightening the bi-encoder saves no LLM calls.
 - Cluster on `(board_token, description)`, **never titles**; cluster after rerank.
+- The judge marks a checklist and never gives a number; `score_checklist` and
+  `role_match` compute the score. `eligibility` items (sponsorship, citizenship) never score.
 - YoE gate is a regex, highest open-ended minimum governs, gates only from below,
   runs after the cutoff. The search profile never reaches the scoring prompt.
 
