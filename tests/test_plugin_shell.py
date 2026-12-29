@@ -574,6 +574,14 @@ def test_the_no_scoring_branch_turns_auto_apply_off():
         "the scraper-only branch never writes the applier gate off"
 
 
+def test_turning_auto_apply_on_writes_resume_by_country():
+    """Written even when empty, or a user going back to one resume keeps the old map."""
+    text = (ROOT / "skills" / "setup" / "SKILL.md").read_text(encoding="utf-8")
+    (gate_on,) = [line for line in _shell_blocks(text).splitlines()
+                  if '"enable_applier": true' in line]
+    assert '"resume_by_country": {}' in gate_on
+
+
 def test_setup_says_an_unwritten_setting_keeps_its_old_value():
     """The reason those writes exist. Without it a later edit reads them as redundant —
     every value is already the default on a fresh install — and drops them again."""

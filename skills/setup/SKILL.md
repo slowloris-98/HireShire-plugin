@@ -173,7 +173,7 @@ rather than one call per question:
 | `scraper` | `location_filter`, `exclude_companies`, `max_age_hours`, `enabled_platforms`, `poll_interval_hours`, `workspace_dir` |
 | `matcher` | `threshold`, `provider`, `model`, `effort`, `skip_llm`, `resume_path`, `search_profile_path`, `include_keywords`, `exclude_keywords` |
 | `funnel` | `targets`, `top_k`, `rerank_min_score` |
-| `applier` | `enable_applier`, `provider`, `model`, `effort`, `resume_path`, `first_name`, `last_name`, `email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `postal_code`, `street_address`, `education`, `work_authorized`, `requires_sponsorship`, `willing_to_relocate`, `gender`, `race_ethnicity`, `disability`, `veteran_status`, `max_per_company`, `company_window_hours` |
+| `applier` | `enable_applier`, `provider`, `model`, `effort`, `resume_path`, `resume_by_country`, `first_name`, `last_name`, `email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `postal_code`, `street_address`, `education`, `work_authorized`, `requires_sponsorship`, `willing_to_relocate`, `gender`, `race_ethnicity`, `disability`, `veteran_status`, `max_per_company`, `company_window_hours` |
 
 So it is `set matcher --json '{"exclude_keywords": [...]}'` — **not**
 `'{"title_filter": {"exclude_keywords": [...]}}'`, which is rejected.
@@ -700,6 +700,22 @@ Four things that trip people up:
     from a city. Either may be skipped: write `""` for a skipped one. Write both as
     strings, leading zeros kept.
 
+    **A resume per country.** Only when the locations from question 2 cover more than
+    one country. Name those countries and ask, with `AskUserQuestion`, whether to use
+    the **same resume for all of them (recommended)** or a **different one for some**.
+    For "different", ask which countries and for the PDF for each, as free text, then
+    run `install-resume` from question 1 once per file. The resume from question 1 stays
+    the main one, and matching always uses it.
+
+    Write `resume_by_country` in the call below as `{"<country>": "<printed path>"}`,
+    with only the countries that differ, by full English name ("India", "United
+    States"). Write `{}` when they use one resume or search one country, so an answer
+    from an earlier setup does not linger.
+
+    If they gave any, tell them in one sentence: a posting that lists several countries
+    gets the main resume, and applications sent with a country's own resume leave the
+    street address and ZIP blank, because those belong with the main one.
+
     **Education and graduation dates, read off the resume and confirmed.** List every
     degree the resume shows, one per line: school, degree, field, graduation month and
     year. For example:
@@ -812,7 +828,7 @@ Four things that trip people up:
 
     ```bash
     sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
-        set applier --json '{"enable_applier": true, "provider": "claude_code", "first_name": "...", "last_name": "...", "email": "...", "phone": "...", "linkedin_url": "...", "github_url": "...", "portfolio_url": "...", "postal_code": "02139", "street_address": "", "education": [{"school": "...", "degree": "B.S.", "field": "Computer Science", "graduation": "2024-05"}], "work_authorized": true, "requires_sponsorship": false, "willing_to_relocate": false, "gender": "decline", "race_ethnicity": "decline", "disability": "decline", "veteran_status": "decline", "max_per_company": 2, "company_window_hours": 72}'
+        set applier --json '{"enable_applier": true, "provider": "claude_code", "first_name": "...", "last_name": "...", "email": "...", "phone": "...", "linkedin_url": "...", "github_url": "...", "portfolio_url": "...", "postal_code": "02139", "street_address": "", "resume_by_country": {}, "education": [{"school": "...", "degree": "B.S.", "field": "Computer Science", "graduation": "2024-05"}], "work_authorized": true, "requires_sponsorship": false, "willing_to_relocate": false, "gender": "decline", "race_ethnicity": "decline", "disability": "decline", "veteran_status": "decline", "max_per_company": 2, "company_window_hours": 72}'
     ```
 
     Tell them what the applier does with the rest, in two sentences: essay questions

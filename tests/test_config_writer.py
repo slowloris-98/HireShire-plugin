@@ -106,6 +106,21 @@ def test_a_postal_code_round_trips_as_a_string(data_dir):
         assert cw.read_config("applier")["postal_code"] == code
 
 
+def test_a_resume_per_country_round_trips_and_rejects_an_unknown_country(data_dir):
+    """A misspelt country would never match a job, so it has to fail at setup."""
+    assert cw.read_config("applier")["resume_by_country"] == {}
+    resumes = {"India": "C:/cv/India: v2.pdf", "United States": "C:/cv/us.pdf"}
+    cw.write_config("applier", {"resume_by_country": resumes})
+    assert cw.read_config("applier")["resume_by_country"] == resumes
+
+    with pytest.raises(cw.ConfigError, match="Indai"):
+        cw.write_config("applier", {"resume_by_country": {"Indai": "C:/cv/x.pdf"}})
+    assert cw.read_config("applier")["resume_by_country"] == resumes
+
+    cw.write_config("applier", {"resume_by_country": {}})
+    assert cw.read_config("applier")["resume_by_country"] == {}
+
+
 def test_the_company_limit_ships_on_and_setup_can_change_it(data_dir):
     """Setup asks for the per-company cap; the shipped default is the recommended
     option, so an install that never answers is still capped."""

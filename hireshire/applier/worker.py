@@ -66,6 +66,8 @@ from hireshire import claude_cli, codex_cli, paths
 from hireshire.applier import limits, reasons
 from hireshire.applier.config import ApplierSettings
 from hireshire.applier.sessions import ApplySession, UnreadableResult, make_session
+from hireshire.direct.locations import infer_country
+from hireshire.matcher.resume import extract_resume_text
 from hireshire.storage.db import Database, get_db
 
 logger = logging.getLogger(__name__)
@@ -272,6 +274,12 @@ def _clear_browser_output(out_dir: Path) -> None:
                 f.unlink()
             except OSError:
                 pass
+
+
+def _job_country(location: str) -> str | None:
+    """The one country a job's location names, or None for no country or several."""
+    named = {infer_country(part) for part in re.split(r"[|;/]", location)} - {None}
+    return named.pop() if len(named) == 1 else None
 
 
 def _safe_name(raw: str) -> str:
@@ -550,6 +558,16 @@ async def run_apply_worker(
             dirs = session_dirs(resume_path, run_dir)
         except OSError as exc:
             blocked = f"could not prepare the apply directory ({exc})"
+    # Country -> its resume and that resume's text. An unreadable one blocks the sweep
+    # instead of falling back: an application sent with the wrong resume stays sent.
+    country_resumes: dict[str, tuple[Path, str]] = {}
+    for country, raw_path in ({} if blocked else settings.resume_by_country).items():
+        path = paths.resolve_data(raw_path)
+        try:
+            country_resumes[country] = (path, extract_resume_text(path))
+        except Exception as exc:  # noqa: BLE001 - pdfplumber raises its own types
+            blocked = f"the resume for {country} is unusable ({exc})"
+            break
     if not blocked:
         try:
             session = make_session(settings)
@@ -631,15 +649,23 @@ async def run_apply_worker(
         # browser can still hold a file, and tidying up is never worth a job.
         try:
             try:
+                own = country_resumes.get(_job_country(job.get("location") or ""))
+                pdf, text = own or (resume_path, resume_text)
+                # Per job, not `dirs`: a same-named resume copied in for an earlier job
+                # would otherwise be the one uploaded.
+                job_dirs = session_dirs(pdf, run_dir)
+                # The stored address goes with the main resume, not a country's own.
+                job_settings = settings if own is None else settings.model_copy(
+                    update={"postal_code": "", "street_address": ""})
                 # The resume tuner's PDF for this job, when it made one; same out_dir.
+                # Its header is the main resume's, so a country's own resume wins.
                 tailored = Path(job.get("resume_pdf") or "")
-                job_dirs = dirs
-                if job.get("resume_pdf") and tailored.is_file():
+                if own is None and job.get("resume_pdf") and tailored.is_file():
                     try:
                         job_dirs = session_dirs(tailored, run_dir)
                     except OSError as exc:
                         logger.warning("Tailored resume unusable, using the original: %s", exc)
-                outcome = await apply_one(job, settings, job_dirs, resume_text, session)
+                outcome = await apply_one(job, job_settings, job_dirs, text, session)
             except ApplyLaunchError as exc:
                 stats["deferred"] += 1
                 state["consecutive"] += 1

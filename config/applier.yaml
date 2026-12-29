@@ -13,6 +13,7 @@ settings:
   # Screenshots go to `applied/` inside the run's own results folder; the records go
   # to the `applied` table. Neither is configurable.
   resume_path: ""         # your resume PDF, set by /hireshire:setup
+  resume_by_country: {}   # a different PDF for jobs in one country, e.g. {India: "C:/.../India.pdf"}
   inter_job_delay_s: 10   # seconds to wait between applications
   apply_timeout_s: 900    # give up on one application after this long (recorded as an error to check)
 

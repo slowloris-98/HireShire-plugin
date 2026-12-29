@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 from hireshire import oracle_tenants, paths
 from hireshire.applier import limits
 from hireshire.direct import tenants
+from hireshire.direct.portal_locations import BY_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,9 @@ class ApplierSettings(BaseModel):
     runs_dir: str = "scraped"
     db_path: str = "hireshire.db"
     resume_path: str = ""  # the user's own resume PDF; set by /hireshire:setup
+    # Country name -> the resume uploaded for a job in that country alone; every other
+    # job gets `resume_path`. Uploads only: matching always reads `matcher.resume_path`.
+    resume_by_country: dict[str, str] = {}
     inter_job_delay_s: float = 10.0
     # One application's browser session is abandoned after this long. Recorded as an
     # error rather than retried: by then the form may already have been submitted.
@@ -124,6 +128,18 @@ class ApplierSettings(BaseModel):
     race_ethnicity: RaceEthnicity = ""
     disability: Disability = ""
     veteran_status: VeteranStatus = ""
+
+    @field_validator("resume_by_country")
+    @classmethod
+    def _known_countries(cls, v: dict[str, str]) -> dict[str, str]:
+        # `infer_country` only ever answers with these names, so a typo would never match
+        # and that country's jobs would quietly go out with the main resume.
+        unknown = sorted(set(v) - set(BY_NAME))
+        if unknown:
+            raise ValueError(
+                f"unknown country {', '.join(unknown)}; use one of {', '.join(BY_NAME)}"
+            )
+        return v
 
     @field_validator("disability", mode="before")
     @classmethod
