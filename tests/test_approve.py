@@ -42,6 +42,7 @@ APPROVED = [
     "scripts/setup_cli.py install-config",
     "scripts/setup_cli.py warm-models",
     "scripts/setup_cli.py codex-check",
+    'scripts/setup_cli.py install-resume "C:/cv/a.pdf" "C:/search" --country "India"',
     'scripts/setup_cli.py set matcher --json \'{"threshold": 75}\'',
     'scripts/setup_cli.py write-profile --text "Senior account manager, SaaS renewals"',
     # The hand-recorded outcomes. Reached from a button on the user's own dashboard,

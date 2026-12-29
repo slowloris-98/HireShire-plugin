@@ -141,3 +141,39 @@ def test_find_resumes_returns_newest_first_and_ignores_other_files(tmp_path):
 
 def test_find_resumes_on_a_folder_that_was_never_set_up(tmp_path):
     assert workspace.find_resumes(tmp_path / "nothing here") == []
+
+
+def test_each_country_has_its_own_folder_so_names_can_match(tmp_path, readable_pdf):
+    """In one folder the second would become `cv_2.pdf`, which the employer then sees."""
+    ws = workspace.init_workspace(tmp_path / "ws")
+    india = workspace.install_resume(_pdf(tmp_path / "a" / "cv.pdf", b"%PDF india"), ws, "India")
+    us = workspace.install_resume(
+        _pdf(tmp_path / "b" / "cv.pdf", b"%PDF us"), ws, "United States")
+    korea = workspace.install_resume(tmp_path / "a" / "cv.pdf", ws, "South Korea")
+
+    assert india == ws / "resume" / "india" / "cv.pdf"
+    assert us == ws / "resume" / "us" / "cv.pdf"
+    assert korea == ws / "resume" / "south-korea" / "cv.pdf"
+    assert (india.read_bytes(), us.read_bytes()) == (b"%PDF india", b"%PDF us")
+
+
+def test_moving_the_main_resume_to_its_country_keeps_the_first_copy(tmp_path, readable_pdf):
+    ws = workspace.init_workspace(tmp_path / "ws")
+    first = workspace.install_resume(_pdf(tmp_path / "cv.pdf"), ws)
+
+    assert workspace.install_resume(first, ws, "United States").parent.name == "us"
+    assert first.exists()
+
+
+def test_an_unknown_country_is_refused_and_nothing_is_copied(tmp_path, readable_pdf):
+    ws = workspace.init_workspace(tmp_path / "ws")
+    with pytest.raises(workspace.WorkspaceError, match="Indai"):
+        workspace.install_resume(_pdf(tmp_path / "cv.pdf"), ws, "Indai")
+    assert list((ws / "resume").rglob("*.pdf")) == []
+
+
+def test_find_resumes_sees_country_folders_but_not_tailored_ones(tmp_path):
+    ws = workspace.init_workspace(tmp_path / "ws")
+    india = _pdf(ws / "resume" / "india" / "cv.pdf")
+    _pdf(ws / "resume" / "tailored" / "acme.pdf")
+    assert workspace.find_resumes(ws) == [india]

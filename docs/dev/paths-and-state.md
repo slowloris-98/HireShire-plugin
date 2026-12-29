@@ -37,7 +37,8 @@ ROOT does not have the problem, and the derivation drops the version segment, wh
 is what carries the user's database across an update.
 
 The third root belongs to the user, not the plugin. **WORKSPACE** is the folder they
-made for their job search — resume in `resume/original/`, and inside
+made for their job search — resume in `resume/original/` (with a resume per country, each
+in its own `resume/<country>/`, so they can share a filename), and inside
 `hireshire_run_results/` one directory per **calendar day**, each holding that day's
 run directories (`<YYYY-MM-DD>/<stamp>/`). Its absolute path is captured **once** by
 `/hireshire:setup` into `scraper.workspace_dir`; `paths.results_root()` is the only

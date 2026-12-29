@@ -169,6 +169,17 @@ def test_a_missing_resume_fails_before_anything_is_copied(data_dir, tmp_path, ca
     assert list((ws / paths.RESUME_SUBDIR).iterdir()) == []
 
 
+def test_install_resume_takes_a_country(data_dir, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(setup_cli.workspace, "extract_resume_text", lambda p: "text")
+    src = tmp_path / "cv.pdf"
+    src.write_bytes(b"%PDF-1.4")
+    ws = tmp_path / "search"
+
+    assert setup_cli.main(["install-resume", str(src), str(ws), "--country", "India"]) == 0
+    printed = capsys.readouterr().out.strip()
+    assert printed == (ws / "resume" / "india" / "cv.pdf").resolve().as_posix()
+
+
 def test_every_subcommand_is_one_the_guard_will_approve():
     """The two lists are maintained by hand in different files. A subcommand missing
     from the guard still works — it just prompts, which is the failure this whole
