@@ -26,6 +26,7 @@ sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py <subcommand
 | create the user's job-search folder | `init-workspace "<path>"` |
 | resumes already sitting in the workspace | `find-resumes "<workspace>"` |
 | validate + copy their resume in | `install-resume "<file>" "<workspace>"` |
+| the same, into one country's own folder | `install-resume "<file>" "<workspace>" --country "India"` |
 | read the resume, to draft target roles | `resume-text "<file>"` |
 | see a phase's current settings | `get <phase>` |
 | see a phase's editable keys and what they mean | `field-docs <phase>` |
@@ -204,6 +205,9 @@ Four things that trip people up:
    sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
        find-resumes "<workspace>"
    ```
+
+   On a re-run it may also print files from country folders such as `resume/india/`
+   (question 11). Offer the one `get applier` shows as `resume_path`, if it is listed.
 
    Otherwise ask for the file and install it:
 
@@ -704,8 +708,25 @@ Four things that trip people up:
     one country. Name those countries and ask, with `AskUserQuestion`, whether to use
     the **same resume for all of them (recommended)** or a **different one for some**.
     For "different", ask which countries and for the PDF for each, as free text, then
-    run `install-resume` from question 1 once per file. The resume from question 1 stays
-    the main one, and matching always uses it.
+    install each into its country's own folder:
+
+    ```bash
+    sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
+        install-resume "<their path>" "<workspace>" --country "India"
+    ```
+
+    The resume from question 1 stays the main one, and matching always uses it. Ask which
+    country it is for. If that is one country, install it the same way with that country,
+    and write the printed path to both phases, replacing the `resume/original/` one:
+
+    ```bash
+    sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
+        set matcher --json '{"resume_path": "<printed path>"}'
+    sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
+        set applier --json '{"resume_path": "<printed path>"}'
+    ```
+
+    If it serves several countries, leave it where it is.
 
     Write `resume_by_country` in the call below as `{"<country>": "<printed path>"}`,
     with only the countries that differ, by full English name ("India", "United
@@ -714,7 +735,10 @@ Four things that trip people up:
 
     If they gave any, tell them in one sentence: a posting that lists several countries
     gets the main resume, and applications sent with a country's own resume leave the
-    street address and ZIP blank, because those belong with the main one.
+    street address and ZIP blank, because those belong with the main one. In a second,
+    tell them the files can share a name, any copy in `resume/original/` that moved to a
+    country folder is no longer used, and they can update a resume later by replacing the
+    file in its folder.
 
     **Education and graduation dates, read off the resume and confirmed.** List every
     degree the resume shows, one per line: school, degree, field, graduation month and
@@ -954,6 +978,7 @@ database starts empty and every posting is new.
 
 Name the workspace and show them where the first CSV will appear:
 
-> Everything lives in `<workspace>`. Your resume is in `resume/original/`, and
+> Everything lives in `<workspace>`. Your resume is in `resume/original/` (name the
+> country folders instead if question 11 used them), and
 > after the first search you'll find `hireshire_run_results/<date>/<date>_<time>/`
 > with the results CSV in it.

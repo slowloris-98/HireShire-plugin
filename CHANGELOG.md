@@ -4,6 +4,15 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.47.0] — 2026-12-28
+
+### Added
+
+- **A folder per country for resumes.** When you use a different resume per country,
+  setup now keeps each one in its own folder, such as `resume/india/` and `resume/us/`.
+  The files can have exactly the same name, and employers see that name unchanged.
+  Nothing in `resume/original/` is moved or deleted. Re-run `/hireshire:setup` to switch.
+
 ## [0.46.0] — 2026-12-28
 
 ### Added

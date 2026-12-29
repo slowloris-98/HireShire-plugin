@@ -5,6 +5,7 @@ and always will. This module owns the one directory that belongs to the *user*: 
 folder they created, opened Claude Code in, and expect to find their search in.
 
     <workspace>/resume/original/<resume>.pdf
+    <workspace>/resume/<country>/<resume>.pdf      only with a resume per country
     <workspace>/hireshire_run_results/<YYYY-MM-DD>/<stamp>/<stamp>_results.csv
 
 Everything here runs at setup time only. The absolute path is written to
@@ -22,7 +23,12 @@ import shutil
 from pathlib import Path
 
 from hireshire import paths
+from hireshire.direct.portal_locations import BY_NAME
 from hireshire.matcher.resume import extract_resume_text
+
+
+#: Folder names for the countries people abbreviate; the rest use the full name.
+_SHORT_FOLDERS = {"United States": "us", "United Kingdom": "uk"}
 
 
 class WorkspaceError(ValueError):
@@ -32,6 +38,16 @@ class WorkspaceError(ValueError):
 def _clean(value: str | Path) -> Path:
     # Windows Explorer's "Copy as path" wraps the path in quotes; users paste it whole.
     return Path(str(value).strip().strip('"').strip("'")).expanduser()
+
+
+def _resume_dir(workspace: str | Path, country: str | None = None) -> Path:
+    """``resume/original/``, or the country's own folder, so names never collide."""
+    if country is None:
+        return _clean(workspace) / paths.RESUME_SUBDIR
+    if country not in BY_NAME:
+        raise WorkspaceError(f"Unknown country {country!r}. Use one of: {', '.join(BY_NAME)}")
+    folder = _SHORT_FOLDERS.get(country, country.lower().replace(" ", "-"))
+    return _clean(workspace) / paths.RESUME_SUBDIR.parent / folder
 
 
 def init_workspace(path: str | Path) -> Path:
@@ -72,20 +88,19 @@ def init_workspace(path: str | Path) -> Path:
 
 
 def find_resumes(workspace: str | Path) -> list[Path]:
-    """PDFs already sitting in ``<workspace>/resume/original/``, newest first.
+    """PDFs already in ``resume/original/`` or a country's folder, newest first.
 
     The documented flow is: make a folder, drop the resume in, launch. When the
     user has done that, setup should recognise it rather than ask for a path.
     """
-    d = _clean(workspace) / paths.RESUME_SUBDIR
-    if not d.is_dir():
-        return []
-    return sorted(d.glob("*.pdf"), key=lambda f: f.stat().st_mtime, reverse=True)
+    found = [f for c in (None, *BY_NAME) for f in _resume_dir(workspace, c).glob("*.pdf")]
+    return sorted(found, key=lambda f: f.stat().st_mtime, reverse=True)
 
 
-def install_resume(src: str | Path, workspace: str | Path) -> Path:
-    """Validate ``src``, copy it into ``<workspace>/resume/original/``, return the
-    copy's absolute path.
+def install_resume(src: str | Path, workspace: str | Path,
+                   country: str | None = None) -> Path:
+    """Validate ``src``, copy it into ``<workspace>/resume/original/`` (or the
+    ``country``'s own folder), return the copy's absolute path.
 
     That returned path — not the one the user typed — is what belongs in
     ``matcher.resume_path`` and ``applier.resume_path``.
@@ -97,7 +112,7 @@ def install_resume(src: str | Path, workspace: str | Path) -> Path:
     # they can still pick a different file — not three minutes into the first sweep.
     extract_resume_text(src)          # FileNotFoundError / ValueError propagate as-is
 
-    dest_dir = (_clean(workspace) / paths.RESUME_SUBDIR).resolve()
+    dest_dir = _resume_dir(workspace, country).resolve()
     dest_dir.mkdir(parents=True, exist_ok=True)
 
     if src.parent == dest_dir:

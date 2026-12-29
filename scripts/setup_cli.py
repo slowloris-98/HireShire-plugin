@@ -105,7 +105,7 @@ def cmd_find_resumes(args: argparse.Namespace) -> int:
     for p in found:
         _print_path(p)
     if not found:
-        print("no PDFs in resume/original/", file=sys.stderr)
+        print("no PDFs in resume/original/ or a country folder", file=sys.stderr)
     return 0
 
 
@@ -113,7 +113,7 @@ def cmd_install_resume(args: argparse.Namespace) -> int:
     # Validates before copying, so a scanned PDF fails while the user can still
     # pick another file. The path printed is the copy's — that is what belongs in
     # matcher.resume_path and applier.resume_path, not the path they typed.
-    dest = workspace.install_resume(args.src, args.workspace)
+    dest = workspace.install_resume(args.src, args.workspace, args.country)
     _print_path(dest)
     return 0
 
@@ -243,12 +243,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("init-workspace", help="Create the user's job-search folder")
     p.add_argument("path")
 
-    p = sub.add_parser("find-resumes", help="PDFs already in <workspace>/resume/original/")
+    p = sub.add_parser("find-resumes", help="PDFs already in the workspace's resume folders")
     p.add_argument("workspace")
 
     p = sub.add_parser("install-resume", help="Validate and copy a resume into the workspace")
     p.add_argument("src")
     p.add_argument("workspace")
+    p.add_argument("--country", help='Use this country\'s own folder, e.g. "India"')
 
     p = sub.add_parser("resume-text", help="Extract a resume's text, for drafting targets")
     p.add_argument("path")
