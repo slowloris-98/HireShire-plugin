@@ -4,6 +4,16 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.46.0] — 2026-12-28
+
+### Added
+
+- **A different resume per country.** If you search in more than one country, setup now
+  asks whether to use a different resume for any of them. The applier then uploads that
+  resume to jobs in that country and leaves the street address and ZIP blank there. A
+  posting that lists several countries gets your main resume. Matching is unchanged.
+  Re-run `/hireshire:setup` to add one.
+
 ## [0.45.1] — 2026-12-22
 
 ### Fixed

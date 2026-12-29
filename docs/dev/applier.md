@@ -155,6 +155,17 @@ Four things about the applier that are easy to break:
   `applier.yaml` directly, like `_matcher_settings`, falling back on the defaults in
   `limits.py`; the pydantic model takes its defaults from there too, so the two cannot
   drift.
+- **A country can have its own resume, for the upload only.** `applier.resume_by_country`
+  maps a country name to a PDF; matching still reads `matcher.resume_path` alone.
+  `worker._job_country` splits the job's location on `|`, `;` and `/` and answers only when
+  the parts name exactly one country, so a bare "Remote" or a posting listing several gets
+  the main `resume_path`. The split avoids commas because "Pune, IN" is one place. With a
+  country's own resume, the prompt carries **that** PDF's text, so a "current location"
+  answer agrees with the file, `postal_code` and `street_address` go out blank, because
+  they belong with the main resume, and it beats a tuned PDF, whose header is the main
+  resume's. An unreadable country resume is **`blocked`**, never a fallback: a paused sweep
+  is retried from the backlog, while an application sent with the wrong resume stays sent.
+  `_unapplied` returns `location` for this, or a backlog job would get the main resume.
 - **Ambiguous endings are recorded, deliberately.** A timeout or an unreadable result
   may come after the submit click, so it is written as an `error` telling the user to
   check. Retrying it would risk a second application to the same employer, which is

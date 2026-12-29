@@ -49,7 +49,7 @@ EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 @dataclass
 class FieldSpec:
     path: tuple[str, ...]          # key path into the YAML document
-    type: str                      # bool | int | float | str | str_list | enum | record_list
+    type: str                      # bool | int | float | str | str_list | enum | record_list | str_map
     doc: str                       # human-readable description
     options: Optional[list[str]] = None
     # Applied to the incoming value before it is written, after the `type`-driven
@@ -298,6 +298,11 @@ PHASE_SPECS: dict[str, PhaseSpec] = {
             "resume_path": FieldSpec(
                 ("settings", "resume_path"), "str", "Resume PDF to upload.",
                 normalise=_clean_path_value,
+            ),
+            "resume_by_country": FieldSpec(
+                ("settings", "resume_by_country"), "str_map",
+                "Country name -> resume PDF for jobs in that country only; every other "
+                "job gets resume_path. {} = one resume for all.",
             ),
             "max_per_company": FieldSpec(
                 ("settings", "max_per_company"), "int",

@@ -2653,8 +2653,8 @@ class Database:
         """
         with self._lock:
             rows = self._conn.execute(
-                "SELECT board_token, job_id, title, relevance_score, url, scored_at, "
-                "       tuned_resume_path "
+                "SELECT board_token, job_id, title, location, relevance_score, url, "
+                "       scored_at, tuned_resume_path "
                 "FROM postings "
                 "WHERE shortlisted = 1 "
                 f"AND NOT ({self._sibling_sql()}) "
@@ -2668,6 +2668,7 @@ class Database:
                 "job_id": r["job_id"],
                 "company": r["board_token"],
                 "title": r["title"],
+                "location": r["location"] or "",
                 "job_url": r["url"] or "",
                 "relevance_score": r["relevance_score"],
                 "scored_at": r["scored_at"],

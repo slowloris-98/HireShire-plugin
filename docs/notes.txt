@@ -1,11 +1,5 @@
-1. Jobs filtered section does nto show all jobs only 300
-2. Jobs filtered should have a option to show non-duplicate jobs like the checkbox for hide declined.
-3. Also, does filtered jobs showing all the scored jobs correctly or missing some, as I can some really old jobs from 2 months back and very less new jobs.
-
-
-
-
-4. Add a new phase, linkedin reach out - contact and message composed. User can apply and then reach out.
+1. Add a new phase, linkedin reach out - contact and message composed. User can apply and then reach out.
+2. Use India resume for india applications
 
 
 New companies:
@@ -16,9 +10,3 @@ naukri api
 
 Debug:
 monitor dies after 2 hours. we need a system that can run for long sessions like 24 hrs - git bash
-
-
-1. updated at vs actual date - enable LLM rescoring when updated at changes
-2. sponsorship not required or citizen shio should not me a scoring metric
-3. score should be calculated in code not by llm as it has made mistaked before
-4. Jobs with no jd should be kept for checking later as it might be in the middle of adding decription.

@@ -1655,3 +1655,83 @@ def test_a_tailored_resume_is_uploaded_instead_of_the_original(tmp_path, launche
     first, second = (Path(_inputs(c)["resume_path"]) for c in calls)
     assert first.name == tailored.name and first.read_bytes() == b"%PDF-1.4 tailored"
     assert second.name == "resume.pdf"
+
+
+# --- a resume per country ----------------------------------------------------
+
+@pytest.mark.parametrize("location, country", [
+    ("Bengaluru", "India"),
+    ("Pune, IN", "India"),
+    ("Remote | India", "India"),
+    ("London, UK", "United Kingdom"),
+    ("Indianapolis, Indiana", "United States"),
+    ("United States | India", None),
+    ("Pittsburgh, PA; Remote (India); Remote (USA)", None),
+    ("USA/Canada", None),
+    ("Remote", None),
+    ("", None),
+])
+def test_a_job_has_a_country_only_when_its_location_names_exactly_one(location, country):
+    assert worker._job_country(location) == country
+
+
+@pytest.fixture
+def india(tmp_path, monkeypatch):
+    """Settings with an India resume. It shares the main one's filename, so copying
+    either into the run folder must not leave the other job uploading it."""
+    pdf = tmp_path / "india" / "resume.pdf"
+    pdf.parent.mkdir()
+    pdf.write_bytes(b"%PDF-1.4 india")
+    monkeypatch.setattr(worker, "extract_resume_text", lambda path: "INDIA TEXT")
+    return _settings(tmp_path, resume_by_country={"India": str(pdf)},
+                     postal_code="95126", street_address="1 Main St")
+
+
+def test_a_job_in_a_mapped_country_gets_that_countrys_resume(
+        tmp_path, launcher, india, monkeypatch):
+    """The upload, the text the session answers from, and the address all follow it."""
+    calls, _, _ = launcher
+    uploads: list[bytes] = []
+    real = worker.apply_one
+
+    async def spy(job, settings, dirs, *rest):
+        uploads.append(dirs.resume_path.read_bytes())    # as it is at launch
+        return await real(job, settings, dirs, *rest)
+    monkeypatch.setattr(worker, "apply_one", spy)
+
+    tailored = tmp_path / "tailored.pdf"
+    tailored.write_bytes(b"%PDF-1.4 tailored")
+    _run(tmp_path, [
+        dict(_job("in"), location="Bengaluru, India", resume_pdf=str(tailored)),
+        dict(_job("us"), location="Austin, TX"),
+    ], settings=india)
+
+    assert uploads == [b"%PDF-1.4 india", b"%PDF-1.4"]
+    prompts = [c["proc"].sent.decode("utf-8") for c in calls]
+    assert "INDIA TEXT" in prompts[0] and "RESUME TEXT" not in prompts[0]
+    assert "RESUME TEXT" in prompts[1] and "INDIA TEXT" not in prompts[1]
+    address = [(a["postal_code"], a["street_address"])
+               for a in (_inputs(c)["applicant"] for c in calls)]
+    assert address == [("", ""), ("95126", "1 Main St")]
+
+
+def test_a_backlog_job_gets_its_countrys_resume_too(tmp_path, launcher, india):
+    calls, _, _ = launcher
+    db = Database(tmp_path / "test.db")
+    _match(db, "r0", "j1")
+    with db._lock, db._conn:
+        db._conn.execute("UPDATE postings SET location = 'Pune, India'")
+    _run(tmp_path, [], settings=india, db=db, backlog=True)
+
+    (call,) = calls
+    assert Path(_inputs(call)["resume_path"]).read_bytes() == b"%PDF-1.4 india"
+
+
+def test_a_missing_country_resume_applies_to_nothing(tmp_path, launcher):
+    """Falling back to the main resume would send the wrong one, which cannot be undone."""
+    calls, _, _ = launcher
+    settings = _settings(tmp_path, resume_by_country={"India": str(tmp_path / "no.pdf")})
+    stats, db = _run(tmp_path, [dict(_job("j1"), location="Austin, TX")], settings=settings)
+
+    assert calls == [] and _statuses(db) == {}
+    assert stats["deferred"] == 1
