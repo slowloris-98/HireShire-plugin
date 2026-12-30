@@ -85,6 +85,52 @@ Four things about the applier that are easy to break:
   sits in DATA and never receives a shipped default: an install set up before `amazon`
   was listed kept driving Amazon's login wall. So removing a portal from the YAML does
   not opt it back in, by design.
+  **`read_email_codes` lifts the portals a signing-in session can do**: Eightfold and
+  Oracle, plus any login portal with an entry in `portal_passwords`. The user's own list
+  is never lifted, and `google` on it also covers the Workday token `google|wd5|gocjobs`.
+- **Signing in is off by default, Claude only, and changes the fence, not the rules.**
+  `sign_in.md` is appended to the prompt; `apply_one.md` is untouched, so off is
+  bit-for-bit what it was. What was measured, each of which fails silently:
+  - `--strict-mcp-config` drops the claude.ai Gmail connector even when the config names
+    it, so the flag goes and `dontAsk` plus an allowlist is the fence: the browser and two
+    read-only Gmail tools. `--setting-sources ""` keeps the user's own allow rules (327 on
+    one install) out of an unattended session, and `--tools "Read,ToolSearch"` takes the
+    starting context from ~36k to ~10.5k tokens.
+  - That also drops the user's model setting, so `applier.model` is passed here and only
+    here, and only when it names a Claude model.
+  - **The model never holds a password.** It types `PORTAL_PASSWORD` and the browser
+    server enters the real one (`--secrets`), masking it in page output. The file is
+    written per session with that site's password alone and deleted after. Do not put the
+    value in the prompt: a page can talk to the model.
+  - Passwords live only in `applier.yaml`, typed by the user. They are not in
+    `config_writer`, and every message a bad file can produce hides them
+    (`hide_input_in_errors`, and no YAML parser text, which quotes the line).
+  - A sign-in persists in `DATA/browser_profile`, which one browser at a time may use.
+- **`browser_lock` is one application at a time per machine, not per process.** An OS file
+  lock, so a killed sweep frees it. It is held over the already-applied check as well as the
+  session; checking first and locking second would apply twice to a job sent twice.
+  The pause between applications is taken *before* the lock, never under it: under it, a
+  link sent during a sweep would never get a turn until the sweep's queue was empty.
+- **A link is one more queue item, not a second applier.** `jobs_cli.py apply-link`
+  (`links.py`) finds or creates the posting and hands `run_apply_worker` one job carrying a
+  `LinkRequest`, which the worker fills in as it goes. `docs/APPLY_LINK.md` is the contract
+  other programs rely on: do not rename a key or a `result`, and keep the JSON the last
+  line printed. What differs from a sweep's job, and why:
+  - **The outcome is written before the browser opens**, as `SUBMIT_UNCONFIRMED`, and put
+    back only when the session's trace shows nothing that could press Submit. A sweep's
+    job has a backlog to return to; nobody is watching a link, and a caller that kills the
+    process would otherwise be free to send it twice.
+  - **Only a job that was, or may have been, sent is refused** (`links.is_settled`). A form
+    that stopped on a question can be sent again, which a sweep never does.
+  - **An unseen posting has no title or country**, so `link.md` gives the session every
+    resume and `pick_resume`'s two rules in words. Change one and change the other.
+  - It is filed as `link-<hash>` under a company guessed from the link. When a sweep later
+    shortlists the same posting, the worker moves the record onto it instead of applying
+    again, so it counts once.
+  - Only the user's own `exclude_companies` applies, checked by link and then by page. The
+    login portals the engine adds are left out: the user chose this job. So are the
+    location list and the per-company cap.
+  - It is not in `approve.py`'s list, on purpose: Claude Code asks before each one.
 - **A location skip is a verdict too, and is the one that retires a job with no
   application record.** The posting page states a location outside the user's list,
   which reads the same on every future sweep, so `Database.mark_not_shortlisted` clears
@@ -166,6 +212,14 @@ Four things about the applier that are easy to break:
   resume's. An unreadable country resume is **`blocked`**, never a fallback: a paused sweep
   is retried from the backlog, while an application sent with the wrong resume stays sent.
   `_unapplied` returns `location` for this, or a backlog job would get the main resume.
+- **A kind of job can have its own resume too, off by default.** `resume_profiles` is tried
+  in order and the first whose words match the title wins (`title_matches`, the title
+  filter's own rule); then `_job_country` picks the file. No match is the main resume, so
+  the most general category is never listed. A category with no file for a country that
+  has its own main resume gives way to that one: a header naming the wrong country costs
+  more than a less pointed summary. Same blocking rule, same address rule, and it beats a
+  tuned PDF, which is built from the main resume. Scoring still reads
+  `matcher.resume_path` alone.
 - **Ambiguous endings are recorded, deliberately.** A timeout or an unreadable result
   may come after the submit click, so it is written as an `error` telling the user to
   check. Retrying it would risk a second application to the same employer, which is
@@ -191,6 +245,26 @@ Four things about the applier that are easy to break:
   did for every one of them before they existed. They are never inferred from the
   name or the resume. Essays are written from the resume and the job description,
   never from the search profile, for the same reason the scorer never sees it.
+- **Written answers are judged by a person, and the old rules were the slop.** A review
+  of 59 answers found 31% slop and 46% templated, and the cause was `apply_one.md`: it
+  dictated the opening, the "why they want to contribute at this company" sentence and a
+  three-paragraph letter. The rules now say what an answer must *do* (start from the
+  employer's problem, take a position, admit a limit, no numbers in a "why" answer) and
+  give no sentence to fill in. Do not add an example answer to that file: the model
+  copies it. Tone comes from `DATA/voice.md`, the user's own writing kept word for word,
+  typos included. It is optional, never a source of sentences to reuse, and loses to the
+  resume on any number. `standing_answers` holds the facts a resume cannot settle, in
+  the user's words; a skipped one stays absent and still stops a form that requires it.
+- **Every session leaves a trace, in `apply_sessions`.** One row per *session*, because a
+  deferred job has several and the failed ones are the ones worth reading.
+  `applier/trace.py` keeps each browser action with the exact text entered, tool errors
+  and the agent's messages (~4 KB) and drops page snapshots, email contents, the prompt
+  and private reasoning (~630 KB). Three things hold it up:
+  - The Claude session prints `stream-json --verbose`, whose last `result` line is the
+    envelope `json` prints alone. `--no-session-persistence` stays.
+  - A timeout uses `asyncio.wait`, not `wait_for`, which cancels `communicate` and throws
+    away what had arrived. "Submit not confirmed" is exactly the case to look up.
+  - It is saved after the outcome and never raises. A trace must not cost an application.
 - **A form question aimed at bots is never answered, followed or evaded.** When a
   field asks whether the applicant is a bot or AI, or tells an AI to type something,
   `apply_one.md` stops before submitting and reports `error` with exactly `Manual
@@ -198,10 +272,10 @@ Four things about the applier that are easy to break:
   application flagged; answering as a human is a misrepresentation made in the user's
   name. It is a verdict — the form asks the same thing next sweep — and it is checked
   in-session only, because the question lives in the form, not the description.
-- **`applied_ids` is re-read before every launch**, so a job recorded since the queue
+- **The application records are re-read before every launch**, so a job recorded since the queue
   was built is never applied to twice.
 - **The session loads the browser server itself** (`--mcp-config <ROOT>/.mcp.json
-  --strict-mcp-config`). A `claude -p` the engine starts is not guaranteed to load the
+  --strict-mcp-config`, the second only while signing in is off). A `claude -p` the engine starts is not guaranteed to load the
   plugin — measured, it did not, and the namespaced tools were simply absent. So in
   that session the tools are `mcp__playwright__*`, and `apply_one.md` names them that
   way. Do not "fix" the worker to use the namespaced names.

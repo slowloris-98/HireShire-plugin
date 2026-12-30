@@ -24,7 +24,7 @@ or a terminal.
 # Plugin
 claude plugin validate . --strict     # before every release
 claude --plugin-dir .                 # load this repo as a plugin locally
-pytest                                # 1,288 tests, no network, no model weights
+pytest                                # 1,382 tests, no network, no model weights
 pytest tests/test_budget.py           # single file
 pytest tests/test_budget.py::test_only_jobs_reaching_the_cutoff_are_judged
 sh scripts/hireshire.sh --paths       # where ROOT and DATA resolve to, right now
@@ -42,6 +42,7 @@ python scripts/discover_all.py        # slugs + Eightfold + Oracle + Avature in 
 # Engine, as the plugin runs it (re-execs into the venv in the data dir)
 python scripts/run_engine.py orchestrate.py --once
 python scripts/setup_cli.py set matcher --json '{"threshold": 75}'
+python scripts/run_engine.py scripts/jobs_cli.py apply-link --url <link>   # REAL application
 ```
 
 ## Where the detail lives
@@ -157,7 +158,13 @@ without reading its file in `docs/dev/` first.
 **Applier** (`applier.md`)
 - One session per job, one at a time. No failover between `claude_code` and `codex`.
 - Never answer bot/AI questions on a form; never fabricate beyond the user-chosen
-  tool-name exception.
+  tool-name exception. No example answers in `apply_one.md`: the model copies them.
+- `browser_lock` is held over the already-applied check and the session, never the pause.
+- The model never holds a portal password, and setup never asks for or prints one.
+- The user's own `exclude_companies` always wins; only `apply-link --force` lifts it.
+- `apply-link` records the outcome as unconfirmed *before* the browser opens. Its JSON is
+  a contract (`docs/APPLY_LINK.md`), and `approve.py` must never vouch for it.
+- Every session leaves a row in `apply_sessions`; saving it never fails an application.
 - Codex: tools under bare names (`tool_prefix` stays empty), MCP approval mode
   `approve`, sandbox `workspace-write`, a failed turn is `SUBMIT_UNCONFIRMED`.
 

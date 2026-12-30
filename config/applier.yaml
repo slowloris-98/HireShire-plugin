@@ -14,6 +14,10 @@ settings:
   # to the `applied` table. Neither is configurable.
   resume_path: ""         # your resume PDF, set by /hireshire:setup
   resume_by_country: {}   # a different PDF for jobs in one country, e.g. {India: "C:/.../India.pdf"}
+  # A different PDF per kind of job, tried in order; a title none of them matches gets the
+  # two above. One entry each:
+  #   - {name: "AI Engineer", titles: ["ai", "machine learning"], resume_path: "C:/.../AI.pdf", by_country: {}}
+  resume_profiles: []
   inter_job_delay_s: 10   # seconds to wait between applications
   apply_timeout_s: 900    # give up on one application after this long (recorded as an error to check)
 
@@ -23,16 +27,23 @@ settings:
   # API-key providers the matcher offers cannot do it. Set by /hireshire:setup, and a
   # separate choice from matcher.provider — they do not have to match.
   provider: ""
-  model: ""               # Codex model, pinned at setup; ignored for claude_code
-  effort: low             # Codex reasoning effort: low | medium | high | xhigh | max
+  model: ""               # Codex model, pinned at setup; claude_code uses it only with read_email_codes on
+  effort: low             # reasoning effort, likewise: low | medium | high | xhigh | max
   backlog_hours: 72       # each sweep also applies to jobs shortlisted this recently but never applied to
   max_per_company: 2      # at most this many applications to one company...
   company_window_hours: 72  # ...in this many hours; later jobs wait for a slot (0 = no cap)
 
-  # Career portals that require an account login before showing the form. The
-  # applier cannot get past those, so skip them rather than burn a browser
-  # session — apply to these manually.
+  # Companies never applied to automatically, whatever else is set below. Their jobs show
+  # under Needs Attention instead. The first ones need an account login, which the
+  # applier can only do with the two settings after this.
   exclude_companies: [google, apple, meta, microsoft, intuit, amazon]
+
+  # Claude only: read emailed codes through your Gmail connector and sign in to portals.
+  read_email_codes: false
+  # Passwords you type here yourself, one per site, always in quotes. Setup never asks for
+  # them. Each session gets only its own site's, and "" means you are already signed in.
+  #   portal_passwords: {"myworkdayjobs.com": "...", "microsoft.com": ""}
+  portal_passwords: {}
 
   # Your details — used to fill standard application fields. Set at setup.
   first_name: ""
@@ -61,5 +72,9 @@ settings:
   race_ethnicity: ""      # american_indian_alaska_native | asian | black | hispanic_latino | native_hawaiian_pacific_islander | white | two_or_more | decline
   disability: ""          # yes | no | decline
   veteran_status: ""      # protected_veteran | not_protected_veteran | decline
+
+  # Your own answers to questions a resume cannot settle, asked once at setup, e.g.
+  # {"Target pay (United States)": "150000 USD", "Start date": "Two weeks after an offer"}
+  standing_answers: {}
 
   generate_cover_letter: false

@@ -11,7 +11,9 @@
   recurring, `--sweep` runs one cycle (`--once`) and is what the OS scheduler entry
   uses — one program, so a fix to either reaches both. `/hireshire:start-orchestration`
   is the only sweep command; the one-shot `/hireshire:find-jobs` and the manual
-  `/hireshire:apply` were removed in 0.11.0, so do not bring either back. Three
+  `/hireshire:apply`, which re-ran the shortlist by hand, were removed in 0.11.0, so do
+  not bring either back. `/hireshire:apply-link` is not that command: it takes one link
+  the user chose, and goes through the sweep's own worker (see `applier.md`). Three
   rules survive from the old design: it reads `poll_interval_hours` from the user's
   config itself (`orchestrate.py --interval` defaults to 4 and never looks); every
   stdout line reaches the agent, so it emits one summary line per cycle and logs the

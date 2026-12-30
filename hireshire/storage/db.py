@@ -153,6 +153,27 @@ CREATE TABLE IF NOT EXISTS run_progress (
 -- LinkedIn Ad Library ads a sweep has handled (hireshire/linkedin_ads.py). Every ad
 -- gets a row, which is what "seen" means; `role` is set only for an ad kept for the
 -- dashboard, `job_id` only for one that became a posting.
+-- One row per apply session, not per job: a deferred job has several, and the failed
+-- ones are the ones worth reading. `trace_json` is the few KB `applier/trace.py` keeps.
+CREATE TABLE IF NOT EXISTS apply_sessions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    board_token TEXT NOT NULL,
+    job_id      TEXT NOT NULL,
+    started_at  TEXT,
+    ended_at    TEXT,
+    source      TEXT,
+    provider    TEXT,
+    model       TEXT,
+    resume      TEXT,
+    status      TEXT,
+    error       TEXT,
+    tokens_in   INTEGER,
+    tokens_out  INTEGER,
+    cost_usd    REAL,
+    trace_json  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_apply_sessions_job ON apply_sessions(job_id);
+
 CREATE TABLE IF NOT EXISTS linkedin_ads (
     ad_id      TEXT PRIMARY KEY,
     run_id     TEXT NOT NULL,
@@ -2421,9 +2442,8 @@ class Database:
 
         Pairs rather than bare ids, for the reason `seen_ids` returns pairs: the id
         alone is not unique across boards, and this set is what stops a second
-        application to a job already applied to. Its two callers — the apply worker's
-        re-read before every launch, and the results CSV's `applied` column — both
-        have the board token to hand.
+        application to a job already applied to. Its caller, the results CSV's `applied`
+        column, has the board token to hand; the apply worker reads `load_applied`.
 
         Every status counts, not just `submitted`: the question is "has this posting
         been attempted", and an attempt that stopped short must not be attempted again
@@ -2522,6 +2542,32 @@ class Database:
                 (status, applied_at, error, screenshot, int(from_backlog),
                  board_token or "", job_id),
             ).rowcount
+
+    _SESSION_COLS = ("board_token", "job_id", "started_at", "ended_at", "source",
+                     "provider", "model", "resume", "status", "error", "tokens_in",
+                     "tokens_out", "cost_usd")
+
+    def record_apply_session(self, row: dict, steps: list[dict]) -> int:
+        """Keep one apply session's trace. Returns its id."""
+        with self._lock, self._conn:
+            return self._conn.execute(
+                f"INSERT INTO apply_sessions ({', '.join(self._SESSION_COLS)}, trace_json) "
+                f"VALUES ({', '.join('?' * len(self._SESSION_COLS))}, ?)",
+                (*(row.get(c) for c in self._SESSION_COLS),
+                 json.dumps(steps, ensure_ascii=False)),
+            ).lastrowid
+
+    def load_apply_sessions(self, job_id: str | None = None,
+                            since: str | None = None) -> list[dict]:
+        """Apply sessions for one job or since a date, oldest first, trace parsed."""
+        column, value = ("job_id =", job_id) if job_id is not None else (
+            "started_at >=", since or "")
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT * FROM apply_sessions WHERE {column} ? ORDER BY id", (value,)
+            ).fetchall()
+        return [{**{k: r[k] for k in r.keys() if k != "trace_json"},
+                 "steps": json.loads(r["trace_json"] or "[]")} for r in rows]
 
     def record_apply_deferral(self, job_id: str, board_token: str,
                               when_iso: str) -> int:
@@ -2706,6 +2752,21 @@ class Database:
             }
             for r in rows
         ]
+
+    def find_postings(self, job_ids: Iterable[str]) -> list[dict]:
+        """Every posting a job link could name: these ids, plus every applied-to or
+        shortlisted one. In the shape the apply worker takes, with where each stands."""
+        ids = list(job_ids)
+        columns = ("SELECT board_token AS company, job_id, title, "
+                   "COALESCE(location, '') AS location, COALESCE(url, '') AS job_url, "
+                   "COALESCE(tuned_resume_path, '') AS resume_pdf, "
+                   "apply_status, apply_error, shortlisted FROM postings WHERE ")
+        with self._lock:
+            rows = self._conn.execute(
+                f"{columns} job_id IN ({', '.join('?' * len(ids)) or 'NULL'}) "
+                f"UNION {columns} apply_status IS NOT NULL "
+                f"UNION {columns} shortlisted = 1", ids).fetchall()
+        return [dict(r) for r in rows]
 
     def record_tuned(self, job_id: str, board_token: str, path: str, key: str,
                      skills_json: str) -> int:

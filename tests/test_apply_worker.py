@@ -73,14 +73,17 @@ def launcher(monkeypatch):
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
     monkeypatch.setattr(worker, "terminate_apply_subprocess", lambda: killed.append(True))
+    monkeypatch.setattr(worker, "_DRAIN_S", 0.2)
     return calls, script, killed
 
 
 @pytest.fixture(autouse=True)
-def workspace(monkeypatch):
+def workspace(monkeypatch, tmp_path):
     """No workspace unless a test sets one — never whatever the dev config says."""
     ws: dict = {"dir": None}
     monkeypatch.setattr(worker.paths, "workspace_dir", lambda: ws["dir"])
+    # Nor the dev install's own voice.md, browser lock or profile, for the same reason.
+    monkeypatch.setattr(worker.paths, "DATA", tmp_path / "data")
     return ws
 
 
@@ -1735,3 +1738,301 @@ def test_a_missing_country_resume_applies_to_nothing(tmp_path, launcher):
 
     assert calls == [] and _statuses(db) == {}
     assert stats["deferred"] == 1
+
+
+# --- the user's own voice and facts --------------------------------------------
+
+def test_voice_and_standing_answers_reach_the_prompt_only_when_given(
+        tmp_path, launcher, monkeypatch):
+    calls, _, _ = launcher
+    _run(tmp_path, [_job("j1")])
+    assert "The applicant's own writing" not in calls[0]["proc"].sent.decode("utf-8")
+    assert _inputs(calls[0])["applicant"]["standing_answers"] == {}
+
+    (worker.paths.DATA / "voice.md").write_text("I burnt my own money on evals.", encoding="utf-8")
+    facts = {"Target pay (United States)": "150000 USD"}
+    _run(tmp_path, [_job("j2")], settings=_settings(tmp_path, standing_answers=facts))
+    assert "I burnt my own money on evals." in calls[1]["proc"].sent.decode("utf-8")
+    assert _inputs(calls[1])["applicant"]["standing_answers"] == facts
+
+
+def test_the_prompt_no_longer_dictates_the_template_that_read_as_ai():
+    rules = " ".join(worker.PROMPT_PATH.read_text(encoding="utf-8").split())
+    for gone in ("Three paragraphs", "want to contribute at", "Open with the applicant's own"):
+        assert gone not in rules
+    assert "**Never invent** a story, an opinion or a feeling" in rules
+    assert "Name the question whenever you type" in rules
+
+
+# --- session traces -------------------------------------------------------------
+
+def _stream(*events, outcome=None) -> bytes:
+    lines = [{"type": "system", "subtype": "init", "model": "claude-x"}, *events]
+    if outcome is not None:
+        lines.append({"type": "result", "structured_output": outcome, "total_cost_usd": 0.5,
+                      "usage": {"input_tokens": 1, "cache_read_input_tokens": 9,
+                                "output_tokens": 4}})
+    return "\n".join(json.dumps(e) for e in lines).encode()
+
+
+def _use(tool: str, **args) -> dict:
+    return {"type": "assistant", "message": {"content": [
+        {"type": "thinking", "thinking": "PRIVATE"},
+        {"type": "tool_use", "name": f"mcp__playwright__{tool}", "input": args}]}}
+
+
+_SNAPSHOT = {"type": "user", "message": {"content": [
+    {"type": "tool_result", "content": "PAGE SNAPSHOT"}]}}
+
+
+def test_a_session_keeps_what_was_typed_and_drops_the_pages(tmp_path, launcher):
+    _, script, _ = launcher
+    script.append(_Proc(_stream(
+        _use("browser_type", element="Why Acme?", text="Because of the queue."),
+        _SNAPSHOT, outcome={"status": "submitted"})))
+    _, db = _run(tmp_path, [_job("j1")])
+
+    assert _statuses(db) == {"j1": "submitted"}
+    (row,) = db.load_apply_sessions(job_id="j1")
+    assert row["steps"] == [{"tool": "browser_type",
+                             "input": {"element": "Why Acme?", "text": "Because of the queue."}}]
+    assert worker.trace.answers(row["steps"]) == [
+        {"question": "Why Acme?", "answer": "Because of the queue."}]
+    assert (row["status"], row["source"], row["model"]) == ("submitted", "sweep", "claude-x")
+    assert (row["tokens_in"], row["tokens_out"], row["cost_usd"]) == (10, 4, 0.5)
+    assert row["resume"].endswith("resume.pdf") and row["ended_at"] >= row["started_at"]
+
+
+def test_a_timed_out_session_keeps_the_part_that_arrived(tmp_path, launcher, monkeypatch):
+    """The label tells the user to check whether it was submitted; this is how."""
+    _, script, _ = launcher
+
+    class Killed(_Proc):
+        async def communicate(self, payload=None):
+            await ended.wait()
+            return _stream(_use("browser_click", element="Submit application")), b""
+
+    ended = asyncio.Event()
+    monkeypatch.setattr(worker, "terminate_apply_subprocess", ended.set)
+    script.append(Killed())
+    _, db = _run(tmp_path, [_job("j1")], settings=_settings(tmp_path, apply_timeout_s=0.05))
+
+    (row,) = db.load_apply_sessions(job_id="j1")
+    assert row["error"] == reasons.SUBMIT_UNCONFIRMED
+    assert row["steps"][0]["input"] == {"element": "Submit application"}
+
+
+def test_every_attempt_is_kept_including_the_deferred_one(tmp_path, launcher):
+    _, script, _ = launcher
+    script += [_Proc(_stream(), rc=1)]
+    _, db = _run(tmp_path, [_job("j1")])
+    _run(tmp_path, [_job("j1")], db=db)
+    assert [r["status"] for r in db.load_apply_sessions(since="2000-01-01")] == [
+        "deferred", "submitted"]
+
+
+def test_a_trace_that_cannot_be_saved_costs_nothing(tmp_path, launcher, monkeypatch):
+    db = Database(tmp_path / "test.db")
+    monkeypatch.setattr(db, "record_apply_session", lambda *a: 1 / 0)
+    stats, _ = _run(tmp_path, [_job("j1")], db=db)
+    assert _statuses(db) == {"j1": "submitted"} and stats["submitted"] == 1
+
+
+def test_passwords_never_survive_a_trace():
+    steps = [{"tool": "browser_fill_form", "input": {"fields": [
+        {"name": "Password", "value": "hunter2!"}]}}, {"say": "I typed hunter2! there"}]
+    assert "hunter2!" not in json.dumps(worker.trace.redact(steps, ["hunter2!", ""]))
+
+
+# --- a resume per kind of job ----------------------------------------------------
+
+@pytest.fixture
+def categories(tmp_path, monkeypatch):
+    """Main (US), a main one for India, AI for both, and Customer with no India file."""
+    def pdf(name: str) -> str:
+        path = tmp_path / name / "resume.pdf"       # one filename for all, as setup keeps it
+        path.parent.mkdir()
+        path.write_bytes(name.encode())
+        return str(path)
+
+    monkeypatch.setattr(worker, "extract_resume_text", lambda p: f"TEXT {Path(p).parent.name}")
+    return _settings(
+        tmp_path, resume_by_country={"India": pdf("main-in")}, postal_code="95126",
+        resume_profiles=[
+            {"name": "Customer", "titles": ["solutions engineer", "gtm"],
+             "resume_path": pdf("cust")},
+            {"name": "AI", "titles": ["ai", "machine learning"], "resume_path": pdf("ai"),
+             "by_country": {"India": pdf("ai-in")}},
+        ])
+
+
+@pytest.mark.parametrize("title, location, sent", [
+    ("AI Engineer", "Austin, TX", "ai"),
+    ("AI Engineer", "Pune, India", "ai-in"),
+    ("AI Engineer", "Remote", "ai"),
+    ("Solutions Engineer, AI", "Austin, TX", "cust"),       # first match wins
+    ("Solutions Engineer", "Pune, India", "main-in"),       # the country matters more
+    ("Backend Engineer", "Austin, TX", "main"),
+    ("Backend Engineer", "Pune, India", "main-in"),
+    ("Email Engineer", "Austin, TX", "main"),               # "ai" is a word, not letters
+])
+def test_the_title_picks_the_category_and_the_location_the_country(
+        tmp_path, launcher, categories, monkeypatch, title, location, sent):
+    calls, _, _ = launcher
+    seen: list[bytes] = []
+    real = worker.apply_one
+
+    async def spy(job, settings, dirs, *rest):
+        seen.append(dirs.resume_path.read_bytes())
+        return await real(job, settings, dirs, *rest)
+    monkeypatch.setattr(worker, "apply_one", spy)
+    _run(tmp_path, [dict(_job("j1"), title=title, location=location)], settings=categories)
+
+    assert seen == [b"%PDF-1.4" if sent == "main" else sent.encode()]
+    prompt = calls[0]["proc"].sent.decode("utf-8")
+    assert ("RESUME TEXT" if sent == "main" else f"TEXT {sent}\n") in prompt
+    # The stored ZIP belongs with the user's home country's resumes.
+    assert _inputs(calls[0])["applicant"]["postal_code"] == ("" if sent.endswith("-in") else "95126")
+
+
+def test_a_category_resume_beats_a_tailored_one(tmp_path, launcher, categories):
+    calls, _, _ = launcher
+    tailored = tmp_path / "tailored.pdf"
+    tailored.write_bytes(b"tailored")
+    _, db = _run(tmp_path, [dict(_job("j1"), title="AI Engineer", resume_pdf=str(tailored))],
+                 settings=categories)
+    assert Path(_inputs(calls[0])["resume_path"]).name == "resume.pdf"
+    (row,) = db.load_apply_sessions(job_id="j1")
+    assert row["resume"].startswith("AI: ")
+
+
+def test_an_unreadable_category_resume_applies_to_nothing(tmp_path, launcher):
+    calls, _, _ = launcher
+    settings = _settings(tmp_path, resume_profiles=[
+        {"name": "AI", "titles": ["ai"], "resume_path": str(tmp_path / "no.pdf")}])
+    stats, db = _run(tmp_path, [_job("j1")], settings=settings)
+    assert calls == [] and _statuses(db) == {} and stats["deferred"] == 1
+
+
+def test_a_category_with_an_unknown_country_or_no_titles_is_refused(tmp_path):
+    for bad in ({"titles": ["ai"], "by_country": {"Indai": "x.pdf"}}, {"titles": []}):
+        with pytest.raises(ValueError):
+            _settings(tmp_path, resume_profiles=[{"name": "AI", "resume_path": "a.pdf", **bad}])
+
+
+# --- signing in ------------------------------------------------------------------
+
+_LOGINS = {"myworkdayjobs.com": "generic-pw", "acme.wd5.myworkdayjobs.com": "it's \"own\"",
+           "microsoft.com": ""}
+
+
+def _signing(tmp_path, **over) -> ApplierSettings:
+    return _settings(tmp_path, read_email_codes=True, portal_passwords=_LOGINS, **over)
+
+
+def test_a_signing_in_session_is_fenced_by_an_allowlist(tmp_path, launcher):
+    """`--strict-mcp-config` drops the Gmail connector, so the fence has to be the
+    allowlist: the browser, reading mail, and nothing else."""
+    calls, _, _ = launcher
+    _run(tmp_path, [_job("j1")], settings=_signing(tmp_path, model="opus", effort="high"))
+    argv = list(calls[0]["argv"])
+
+    def after(flag):
+        return argv[argv.index(flag) + 1]
+    assert after("--permission-mode") == "dontAsk"
+    assert after("--setting-sources") == "" and after("--tools") == "Read,ToolSearch"
+    assert after("--allowedTools").split(",") == [
+        "mcp__playwright", "mcp__claude_ai_Gmail__search_threads",
+        "mcp__claude_ai_Gmail__get_message"]
+    assert "--strict-mcp-config" not in argv
+    assert (after("--model"), after("--effort")) == ("opus", "high")
+    assert str(worker.paths.DATA / "browser_profile") in after("--mcp-config").replace("\\\\", "\\")
+    assert "## Signing in" in calls[0]["proc"].sent.decode("utf-8")
+
+
+def test_signing_in_is_off_by_default_and_never_reaches_codex(tmp_path, launcher):
+    calls, _, _ = launcher
+    _run(tmp_path, [_job("j1")], settings=_settings(tmp_path, portal_passwords=_LOGINS))
+    sent = calls[0]["proc"].sent.decode("utf-8")
+    assert "## Signing in" not in sent and "portal_login" not in sent
+    assert "--strict-mcp-config" in calls[0]["argv"]
+    assert "--user-data-dir" not in str(calls[0]["argv"])
+    assert not _signing(tmp_path, provider="codex", model="gpt-5.6-terra").signs_in
+
+
+@pytest.mark.parametrize("url, site", [
+    ("https://acme.wd5.myworkdayjobs.com/x/job/1", "acme.wd5.myworkdayjobs.com"),
+    ("https://other.wd1.myworkdayjobs.com/x/job/1", "myworkdayjobs.com"),
+    ("https://notmyworkdayjobs.com/job/1", None),
+    ("https://evil.example/?u=myworkdayjobs.com", None),
+])
+def test_a_session_gets_its_own_sites_password_and_by_name_only(
+        tmp_path, launcher, monkeypatch, url, site):
+    calls, _, _ = launcher
+    files: list[str | None] = []
+    real = asyncio.create_subprocess_exec
+
+    async def look(*argv, **kw):
+        path = worker._secret_file()
+        files.append(path.read_text(encoding="utf-8") if path.exists() else None)
+        return await real(*argv, **kw)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", look)
+    _run(tmp_path, [dict(_job("j1"), job_url=url)], settings=_signing(tmp_path))
+
+    login = _inputs(calls[0])["portal_login"]
+    everything = str(calls[0]["argv"]) + calls[0]["proc"].sent.decode("utf-8")
+    if site is None:
+        assert login is None and files == [None] and "--secrets" not in everything
+    else:
+        assert login == {"site": site, "email": "ada@example.com", "password": worker.SECRET_NAME}
+        assert _LOGINS[site] in files[0] and "--secrets" in everything
+    assert "generic-pw" not in everything and 'it\'s "own"' not in everything
+    assert not worker._secret_file().exists(), "the password outlived its session"
+
+
+def test_a_password_is_in_no_message_a_bad_file_can_produce(tmp_path, monkeypatch):
+    monkeypatch.setattr(applier_config, "_scraper_location_filter", lambda: [])
+    path = tmp_path / "applier.yaml"
+    for body in ('portal_passwords: {a.com: "s3cret}', "portal_passwords: {a.com: 90210}",
+                 'portal_passwords: {a.com: "s3cret"}\n  effort: s3cret'):
+        path.write_text(f"settings:\n  {body}\n", encoding="utf-8")
+        with pytest.raises(ValueError) as err:
+            applier_config.load_applier_config(path)
+        assert "s3cret" not in str(err.value) and "90210" not in str(err.value)
+    assert "generic-pw" not in repr(_signing(tmp_path))
+
+
+def test_signing_in_lifts_only_the_portals_it_can_do(tmp_path, monkeypatch):
+    _write_tenants(tmp_path, [_TENANT_ROW])
+    on = ("[acme, google]\n  read_email_codes: true\n"
+          "  portal_passwords: {microsoft.com: '', google.com: 'x'}")
+    got = _exclusions(tmp_path, monkeypatch, on, json.dumps(_PORTALS))
+    # `google` stays because the user listed it, whatever password is saved.
+    assert set(got) == {"acme", "google", "amazon", "apple", "intuit", "meta", "rivian"}
+
+
+def test_a_listed_company_covers_its_workday_board(tmp_path, launcher):
+    calls, _, _ = launcher
+    _, db = _run(tmp_path, [_job("j1", company="google|wd5|gocjobs")])
+    assert calls == [] and _statuses(db) == {"j1": "excluded"}
+
+
+def test_one_browser_at_a_time_across_processes(tmp_path, launcher):
+    """Two workers over one database, as a sweep and a job link are: the second waits,
+    then finds the job already applied to."""
+    calls, _, _ = launcher
+    db = Database(tmp_path / "test.db")
+    _seed(db, [_job("j1")])
+
+    async def one():
+        q: asyncio.Queue = asyncio.Queue()
+        await q.put(_job("j1"))
+        await q.put(None)
+        return await worker.run_apply_worker(q, _settings(tmp_path), "r",
+                                             run_dir=_run_dir(tmp_path), db=db,
+                                             include_backlog=False)
+
+    async def both():
+        return await asyncio.gather(one(), one())
+    stats = asyncio.run(both())
+    assert len(calls) == 1 and sum(s["submitted"] for s in stats) == 1

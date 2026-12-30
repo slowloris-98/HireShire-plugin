@@ -4,9 +4,10 @@ import json
 import logging
 from pathlib import Path
 from typing import Any, Literal, Optional, get_args
+from urllib.parse import urlsplit
 
 import yaml
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from hireshire import oracle_tenants, paths
 from hireshire.applier import limits
@@ -39,6 +40,17 @@ def answer_options(kind: Any) -> list[str]:
     return list(get_args(kind))
 
 
+def known_countries(v: dict[str, str]) -> dict[str, str]:
+    """Refuse a country `infer_country` never answers with: a typo would never match and
+    that country's jobs would quietly go out with the wrong resume."""
+    unknown = sorted(set(v) - set(BY_NAME))
+    if unknown:
+        raise ValueError(
+            f"unknown country {', '.join(unknown)}; use one of {', '.join(BY_NAME)}"
+        )
+    return v
+
+
 class Education(BaseModel):
     """One degree, read off the resume at setup and confirmed by the user.
 
@@ -51,7 +63,25 @@ class Education(BaseModel):
     graduation: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
 
 
+class ResumeProfile(BaseModel):
+    """One kind of job and the resume it gets. `titles` match a job's title the way the
+    title filter does: whole words, case-insensitive."""
+    name: str = Field(min_length=1)
+    titles: list[str] = Field(min_length=1)
+    resume_path: str = Field(min_length=1)
+    by_country: dict[str, str] = {}
+
+    @field_validator("by_country")
+    @classmethod
+    def _known_countries(cls, v: dict[str, str]) -> dict[str, str]:
+        return known_countries(v)
+
+
 class ApplierSettings(BaseModel):
+    # A rejected value is quoted in pydantic's message, which is logged and relayed by
+    # setup, and this model holds passwords.
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     # The single gate. True means the applier fills and SUBMITS real applications
     # after each pipeline run, unattended. There is no rehearsal mode: `dry_run` was
     # removed because a permanent rehearsal is indistinguishable from a broken
@@ -64,6 +94,9 @@ class ApplierSettings(BaseModel):
     # Country name -> the resume uploaded for a job in that country alone; every other
     # job gets `resume_path`. Uploads only: matching always reads `matcher.resume_path`.
     resume_by_country: dict[str, str] = {}
+    # A resume per kind of job, tried in order; a title no profile matches gets the two
+    # settings above. Empty means one kind of resume, the default.
+    resume_profiles: list[ResumeProfile] = []
     inter_job_delay_s: float = 10.0
     # One application's browser session is abandoned after this long. Recorded as an
     # error rather than retried: by then the form may already have been submitted.
@@ -87,6 +120,35 @@ class ApplierSettings(BaseModel):
     # `applier.yaml` survives updates and never receives a shipped default, so this
     # list only ever needs the user's own additions.
     exclude_companies: list[str] = []
+
+    # Let the Claude session read emailed codes through the user's Gmail connector and sign
+    # in to portals. Off: nothing about the session changes. `codex` ignores it.
+    read_email_codes: bool = False
+    # Site -> password, typed into applier.yaml by the user and never asked for or printed
+    # by setup, so it is not in `config_writer`. An empty one means "already signed in".
+    # Use `password_for`, never this directly: a session gets its own site's, by name only.
+    portal_passwords: dict[str, str] = Field(default={}, repr=False)
+
+    @field_validator("portal_passwords", mode="before")
+    @classmethod
+    def _text_passwords(cls, v: Any) -> Any:
+        if not isinstance(v, dict):
+            return v or {}
+        if any(not isinstance(p, (str, type(None))) for p in v.values()):
+            # `0123` is read as the number 83, so it cannot be put back.
+            raise ValueError("put every password in portal_passwords in quotes")
+        return {str(site).strip().lower(): p or "" for site, p in v.items()}
+
+    @property
+    def signs_in(self) -> bool:
+        return self.read_email_codes and self.provider in ("", "claude_code")
+
+    def password_for(self, url: str) -> tuple[str, str] | None:
+        """`(site, password)` for the longest saved site this link belongs to."""
+        host = (urlsplit(url).hostname or "").lower()
+        sites = [s for s in self.portal_passwords if host == s or host.endswith("." + s)]
+        site = max(sites, key=len, default=None)
+        return (site, self.portal_passwords[site]) if site else None
 
     # DERIVED, never user-set: copied from `scraper.location_filter` by
     # `load_applier_config`, and `applier.yaml` must not carry it. The apply session
@@ -132,14 +194,7 @@ class ApplierSettings(BaseModel):
     @field_validator("resume_by_country")
     @classmethod
     def _known_countries(cls, v: dict[str, str]) -> dict[str, str]:
-        # `infer_country` only ever answers with these names, so a typo would never match
-        # and that country's jobs would quietly go out with the main resume.
-        unknown = sorted(set(v) - set(BY_NAME))
-        if unknown:
-            raise ValueError(
-                f"unknown country {', '.join(unknown)}; use one of {', '.join(BY_NAME)}"
-            )
-        return v
+        return known_countries(v)
 
     @field_validator("disability", mode="before")
     @classmethod
@@ -151,6 +206,10 @@ class ApplierSettings(BaseModel):
             return "yes" if v else "no"
         return v
 
+    # Question or fact -> the user's own answer, for what a resume cannot settle: target
+    # pay per country, start date, non-compete, GPA. Asked once at setup, each skippable.
+    standing_answers: dict[str, str] = {}
+
     generate_cover_letter: bool = True
 
     # Which CLI drives the browser for each application. Empty means `claude_code`, so
@@ -161,7 +220,7 @@ class ApplierSettings(BaseModel):
     provider: str = ""
     # No default, the same rule as `matcher.model`: setup pins one from
     # `setup_cli.py codex-check`, and `codex` with an empty model raises rather than
-    # guessing. Ignored by the `claude_code` session, which passes no `--model` at all.
+    # guessing. The `claude_code` session passes it only with `read_email_codes` on.
     model: str = ""
     effort: str = "low"
 
@@ -218,9 +277,16 @@ def _scraper_location_filter() -> list[str]:
     return [str(v).strip() for v in value if str(v).strip()]
 
 
-def _direct_portals() -> list[str]:
+#: Portals with their own scraper module that are Eightfold underneath: an open form.
+_EIGHTFOLD_PORTALS = {"appliedmaterials", "lumen", "qualcomm"}
+
+
+def _direct_portals(settings: ApplierSettings) -> list[str]:
     """The shipped direct-portal names, read from ROOT so a release that adds one
-    reaches every install. Every one of them sits behind an account login.
+    reaches every install. Every one of them sits behind an account login or a code.
+
+    A session that signs in can do the Eightfold and Oracle ones, so they are left out
+    then, and so is a login portal whose site has an entry in `portal_passwords`.
 
     Never raises: an unreadable list leaves `exclude_companies` as the user wrote it.
     Read whether or not the direct board is enabled — the backlog can still hold
@@ -233,6 +299,10 @@ def _direct_portals() -> list[str]:
         logger.debug("Could not read direct_companies.json for the exclusions: %s", exc)
         value = []
     portals = [str(v).strip() for v in value if str(v).strip()] if isinstance(value, list) else []
+    if settings.signs_in:
+        labels = [part for site in settings.portal_passwords for part in site.split(".")]
+        return [p for p in portals if p.lower() not in _EIGHTFOLD_PORTALS
+                and not any(label.startswith(p.lower()) for label in labels)]
     # The data-file Eightfold tenants are direct portals too, excluded the same way
     # as the four tenants that have modules. The Oracle Recruiting Cloud employers are
     # excluded too: guest apply there asks for an emailed code, which would end every
@@ -241,25 +311,36 @@ def _direct_portals() -> list[str]:
     return portals + tenants.tokens() + oracle_tenants.tokens()
 
 
-def _with_direct_portals(companies: list[str]) -> list[str]:
-    """`companies` in order, then every direct portal not already named in any case."""
+def _with_direct_portals(settings: ApplierSettings) -> list[str]:
+    """The user's own exclusions in order, then every direct portal not already named in
+    any case. The user's always hold: nothing above can lift one of them."""
+    companies = settings.exclude_companies
     merged = list(companies)
     seen = {c.strip().lower() for c in companies}
-    for portal in _direct_portals():
+    for portal in _direct_portals(settings):
         if portal.lower() not in seen:
             seen.add(portal.lower())
             merged.append(portal)
     return merged
 
 
-def load_applier_config(path: str | Path | None = None) -> ApplierConfig:
+def load_applier_config(path: str | Path | None = None, *,
+                        direct_portals: bool = True) -> ApplierConfig:
+    """The user's applier settings. `direct_portals=False` leaves `exclude_companies` as
+    the user wrote it, for a job they sent themselves."""
     path = Path(path) if path is not None else paths.config_file("applier.yaml")
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.MarkedYAMLError as exc:
+        # The parser's own message quotes the line, which may be a password.
+        line = exc.problem_mark.line + 1 if exc.problem_mark else "?"
+        raise ValueError(f"{path.name} line {line} is not valid YAML") from None
     settings = ApplierSettings(**raw.get("settings", {}))
     # Overwritten, not defaulted: whatever `applier.yaml` happens to carry loses to
     # the live scraper setting, because there is only one list and the scraper owns it.
     settings.location_filter = _scraper_location_filter()
     # Unioned, not defaulted: a shipped default never reaches a user's existing copy,
     # which is how an install predating `amazon` kept driving Amazon's login wall.
-    settings.exclude_companies = _with_direct_portals(settings.exclude_companies)
+    if direct_portals:
+        settings.exclude_companies = _with_direct_portals(settings)
     return ApplierConfig(settings=settings)

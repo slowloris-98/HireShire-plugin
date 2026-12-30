@@ -172,7 +172,8 @@ def test_the_apply_schema_goes_to_codex_as_a_path_in_the_strict_dialect(
     assert path.parent == paths.CODEX_DIR      # DATA, so it survives an update
     schema = json.loads(path.read_text(encoding="utf-8"))
     assert schema["additionalProperties"] is False
-    assert set(schema["required"]) == {"status", "screenshot", "error", "location"}
+    assert set(schema["required"]) == {"status", "screenshot", "error", "location",
+                                       "title", "company", "resume"}
     assert "default" not in json.dumps(schema)
 
 
@@ -291,3 +292,16 @@ def test_the_claude_label_names_no_model_even_when_one_is_configured(tmp_path):
                                                 model="gpt-5.6-terra"))
     assert session.label == "claude_code"
     assert "gpt-5.6" not in session.label
+
+
+def test_the_codex_session_leaves_a_trace_too(tmp_path, codex_dir):
+    raw = _events(
+        {"type": "item.completed", "item": {
+            "type": "mcp_tool_call", "server": "playwright", "tool": "browser_type",
+            "arguments": {"element": "Why us?", "text": "The queue."},
+            "result": "PAGE SNAPSHOT"}},
+        {"type": "turn.completed", "usage": {"input_tokens": 7, "output_tokens": 2}})
+    kept = CodexApplySession(_settings()).trace(raw)
+    assert kept["steps"] == [{"tool": "browser_type",
+                              "input": {"element": "Why us?", "text": "The queue."}}]
+    assert (kept["model"], kept["tokens_in"], kept["tokens_out"]) == (_settings().model, 7, 2)

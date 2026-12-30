@@ -447,6 +447,13 @@ def check() -> int:
     does reach the user.
     """
     rescue_stranded_data()
+    try:
+        # The install folder moves with every update; this file does not. It is how a
+        # program outside Claude Code finds `apply-link` (docs/APPLY_LINK.md).
+        DATA.mkdir(parents=True, exist_ok=True)
+        (DATA / "install_root.txt").write_text(str(ROOT), encoding="utf-8")
+    except OSError:
+        pass
     if is_current():
         return 0
     # Time, not size. A gigabyte count is not something the user can act on, and it

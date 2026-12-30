@@ -78,6 +78,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from hireshire import claude_cli, codex_cli, paths
+from hireshire.applier import trace
 from hireshire.applier.config import ApplierSettings
 
 
@@ -120,6 +121,10 @@ class ApplySession:
     def exit_detail(self, stdout: bytes, stderr: bytes, returncode: int | None) -> str:
         raise NotImplementedError
 
+    def trace(self, stdout: bytes) -> dict:
+        """What the session did, from however much of its stream arrived."""
+        raise NotImplementedError
+
 
 class ClaudeApplySession(ApplySession):
     """`claude -p`, on the user's Claude subscription. The default and the original.
@@ -128,7 +133,10 @@ class ClaudeApplySession(ApplySession):
     but the SKILL.md it was split out of opened with `---`, which the CLI parsed as an
     option and failed every apply phase with. stdin also has no length limit and keeps
     the resume off the process table. `--no-session-persistence` for the scorer's
-    reason: one transcript and one billed title per job, for nothing.
+    reason: one transcript and one billed title per job, for nothing. The event stream
+    (`stream-json`, which needs `--verbose`) is what `trace` keeps instead: its last
+    `result` line is the envelope `json` prints alone, and a session that times out has
+    already sent everything up to that moment.
 
     The session brings its own browser server. A `claude -p` the engine starts is not
     guaranteed to load the plugin, and measured on a dev machine it did not: the
@@ -141,7 +149,17 @@ class ClaudeApplySession(ApplySession):
     Note what is deliberately absent: `--model` and `--effort` (this session takes the
     CLI's own defaults), and `--safe-mode`/`--tools ""`, which the judge sets and which
     would leave this session with no browser at all.
+
+    **With `read_email_codes` on, the session is fenced differently.** The Gmail connector
+    is dropped by `--strict-mcp-config` even when it is named, so that flag goes and an
+    allowlist under `dontAsk` does its job: the browser, two read-only Gmail tools, and
+    nothing else, not even the user's own allow rules (`--setting-sources ""`). That also
+    drops their model setting, so `applier.model` is passed when it names a Claude model.
     """
+
+    #: What a signing-in session may call. Reading mail only: nothing here sends or deletes.
+    _ALLOWED = ("mcp__playwright", "mcp__claude_ai_Gmail__search_threads",
+                "mcp__claude_ai_Gmail__get_message")
 
     tool_prefix = "mcp__playwright__"
 
@@ -152,18 +170,30 @@ class ClaudeApplySession(ApplySession):
     def label(self) -> str:
         # No model: this session passes no `--model`, so naming one would claim a choice
         # the sweep did not make — including a Codex model left behind by an earlier run.
+        if self._chosen_model():
+            return f"claude_code/{self._settings.model}"
         return "claude_code"
+
+    def _chosen_model(self) -> list[str]:
+        s = self._settings
+        if not (s.signs_in and codex_cli.is_claude_model(s.model)):
+            return []
+        return ["--model", s.model, "--effort", s.effort]
 
     def argv(self, scratch: Path, dirs) -> list[str]:
         from hireshire.applier import worker
 
+        fence = ["--permission-mode", "auto", "--strict-mcp-config"]
+        if self._settings.signs_in:
+            fence = ["--permission-mode", "dontAsk", "--setting-sources", "",
+                     "--tools", "Read,ToolSearch", "--allowedTools", ",".join(self._ALLOWED),
+                     *self._chosen_model()]
         return [
             "claude", "-p",
-            "--permission-mode", "auto",
+            *fence,
             "--no-session-persistence",
-            "--mcp-config", worker._mcp_config(scratch),
-            "--strict-mcp-config",
-            "--output-format", "json",
+            "--mcp-config", worker._mcp_config(scratch, self._settings.signs_in),
+            "--output-format", "stream-json", "--verbose",
             "--json-schema", json.dumps(worker.ApplyOutcome.model_json_schema()),
         ]
 
@@ -173,7 +203,7 @@ class ClaudeApplySession(ApplySession):
     def parse(self, stdout: bytes):
         from hireshire.applier.worker import ApplyOutcome
 
-        raw = stdout.decode(errors="replace")
+        raw = claude_cli.result_event(stdout.decode(errors="replace"))
         try:
             return ApplyOutcome.model_validate(
                 claude_cli.unwrap_envelope(json.loads(raw))
@@ -186,11 +216,14 @@ class ClaudeApplySession(ApplySession):
         # place of the raw stream it came from. Reading those by name is what fixed the
         # night of nine `exited 1` deferrals that logged their token counts and nothing
         # else — `envelope_failure` carries the argument.
-        out = stdout.decode(errors="replace")
+        out = claude_cli.result_event(stdout.decode(errors="replace"))
         return (
             f"claude CLI exited {claude_cli.describe_exit(returncode)}: "
             f"{claude_cli.exit_detail(claude_cli.envelope_failure(out) or out, stderr)}"
         )
+
+    def trace(self, stdout: bytes) -> dict:
+        return trace.claude(stdout)
 
 
 class CodexApplySession(ApplySession):
@@ -282,9 +315,7 @@ class CodexApplySession(ApplySession):
     def parse(self, stdout: bytes):
         from hireshire.applier.worker import ApplyOutcome
 
-        # `usage` is deliberately dropped: the applier has no `UsageTally` to meter it
-        # into, unlike the judge. Reading it and discarding it would look like an
-        # oversight, so this says it is not one.
+        # `usage` is dropped here because `trace` reads it for the session's row.
         answer, _usage, error = codex_cli.parse_events(stdout)
         if answer is None:
             # A failed turn with no answer is UNREADABLE, not a launch failure — and
@@ -305,6 +336,9 @@ class CodexApplySession(ApplySession):
             stdout.decode(errors="replace")[:500], stderr
         )
         return f"codex CLI exited {returncode}: {detail}"
+
+    def trace(self, stdout: bytes) -> dict:
+        return trace.codex(stdout, self._settings.model)
 
 
 _SESSIONS: dict[str, type[ApplySession]] = {

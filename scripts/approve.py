@@ -90,14 +90,15 @@ _SUBCOMMANDS = {
     "scripts/setup_cli.py": frozenset({
         "install-config", "init-workspace", "find-resumes", "install-resume",
         "resume-text", "get", "field-docs", "set", "write-profile", "warm-models",
-        "install-master",
+        "write-voice", "install-master",
         "codex-check",
     }),
     # `compact` is here for the same reason the other three are: it is the only
     # road to retention, and a retention command is useless in a plugin whose
     # premise is that users never open a terminal unless a skill can run it
     # without a dialog. It refuses while a sweep holds the database itself.
-    "scripts/jobs_cli.py": frozenset({"list", "applied", "declined", "compact"}),
+    # `trace` only reads.
+    "scripts/jobs_cli.py": frozenset({"list", "applied", "declined", "compact", "trace"}),
 }
 
 _SHELLS = frozenset({"sh", "bash", "sh.exe", "bash.exe"})

@@ -15,7 +15,9 @@ and the applier reads scored rows from it and writes the outcome back. It replac
 tables — `jobs`, `matches`, `applied` and `seen_jobs` — and the four things that are
 still per-run are per-run by nature: `runs` (phase spans and stats), `run_companies`
 (which employers a sweep reached), `run_progress` (the dashboards' three bars) and
-`pipeline_results` (a sweep's export rows). `meta` is per install.
+`pipeline_results` (a sweep's export rows). `meta` is per install. `apply_sessions` is
+per browser session (see `applier.md`): an additive table, so `SCHEMA_VERSION` stayed 2,
+and `prune_runs` leaves it alone because it is a record of what was sent to employers.
 
 Seven things about that table that are easy to break, each of which has its own note
 elsewhere in this file:

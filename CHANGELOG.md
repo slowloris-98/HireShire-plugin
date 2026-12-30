@@ -4,6 +4,40 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.48.0] — 2026-12-30
+
+### Added
+
+- **Apply to any job from its link.** `/hireshire:apply-link <link>` works on any site, even
+  one HireShire has never seen, and picks the right resume itself. It submits a real
+  application. Other programs on your computer can use it too: see `docs/APPLY_LINK.md`.
+- **A resume per kind of job, if you want one.** Setup can keep up to three, such as one
+  for AI roles and one for customer-facing roles, each with a version per country. Off
+  unless you turn it on.
+- **Sign-ins and emailed codes, if you want them.** With Claude and your Gmail connector,
+  the applier can enter a code sent by email and sign in to portals such as Workday, so
+  Oracle and Eightfold employers are no longer skipped. Off unless you turn it on. You
+  type passwords into `applier.yaml` yourself, and the model never sees them.
+- **Setup asks for the facts forms keep asking for**, such as target pay, start date and
+  non-compete, and for a few answers you wrote yourself, so written answers sound like you.
+  You can skip any of them.
+- **A record of what was typed.** Every application's answers are kept in your local
+  database.
+- **You can edit the do-not-apply list in setup.** It always wins.
+
+### Changed
+
+- **Written answers were rewritten from the ground up.** They start from the company's
+  problem, use plain words and leave out stock phrases. Cover letters are 150–200 words.
+- **Work authorization and pay are answered for the job's own country.**
+
+### Fixed
+
+- A company on the do-not-apply list is now also matched on its Workday board.
+
+Re-run `/hireshire:setup` to answer the new questions. Everything works as before if you
+do not.
+
 ## [0.47.1] — 2026-12-29
 
 ### Fixed

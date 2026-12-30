@@ -61,12 +61,14 @@ and the recurring sweep are POSIX shell one-liners that probe for
 `python3`, then `python`, then `py`. That probe is what makes the same command
 work on a Mac, where there is no bare `python` at all.
 
-## The two commands
+## The commands
 
 | | |
 |---|---|
 | `/hireshire:setup` | One-time guided setup. Asks about ten questions in plain English and does the first-run downloads. |
 | `/hireshire:start-orchestration` | Sweeps now and then on a schedule until you stop it: scrapes, scores and ranks, writes a CSV per sweep, and — only if you turned auto-apply on — submits applications as jobs are shortlisted. See [Safety](#safety). |
+| `/hireshire:apply-link <link>` | Applies to one job on any site, given only its link. Submits a real application, and works with auto-apply off. Other programs can call it too: [APPLY_LINK.md](APPLY_LINK.md). |
+| `/hireshire:mark-applied` | Records a job you applied to yourself, or one you are not pursuing. |
 
 ## How it decides what to score
 
@@ -152,8 +154,9 @@ holds only shipped, read-only content.
 
 ## Safety
 
-The applier submits **real applications**, and there is exactly one gate, shipped
-in the safe position:
+The applier submits **real applications**, and there is exactly one gate on the
+unattended kind, shipped in the safe position. (`/hireshire:apply-link` is the other
+kind: one application, to the one job you send it.)
 
 - `enable_applier: false` — the phase does not run at all.
 
@@ -172,6 +175,14 @@ portals need an account login — those jobs go to **Needs Attention** on the ov
 page, for you to apply to by hand. And the applier will not invent experience you do
 not have: if a required question cannot be answered honestly from your resume, it
 records an error and moves on — which lands in the same place.
+
+**Signing in is off until you turn it on.** With `read_email_codes`, a Claude session may
+read emailed codes through your own Gmail connector, which it can search but not send from
+or delete. Portal passwords are typed into `applier.yaml` by you, are stored there as plain
+text, and are entered by the browser without the model seeing them.
+
+**What it typed is kept.** Every session's actions and answers are saved in the local
+database, so you can check what was said in your name.
 
 A job it could not get to at all ends up there too. When a browser session fails to
 start, the job is retried on later sweeps for `backlog_hours` (72 by default, widened to

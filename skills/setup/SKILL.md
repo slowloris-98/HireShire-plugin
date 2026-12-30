@@ -27,11 +27,13 @@ sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py <subcommand
 | resumes already sitting in the workspace | `find-resumes "<workspace>"` |
 | validate + copy their resume in | `install-resume "<file>" "<workspace>"` |
 | the same, into one country's own folder | `install-resume "<file>" "<workspace>" --country "India"` |
+| the same, for one kind of job | `install-resume "<file>" "<workspace>" --category "AI Engineer"` (and `--country`) |
 | read the resume, to draft target roles | `resume-text "<file>"` |
 | see a phase's current settings | `get <phase>` |
 | see a phase's editable keys and what they mean | `field-docs <phase>` |
 | write settings | `set <phase> --json '{...}'` |
 | write the search profile | `write-profile --text "..."` |
+| save answers the user wrote themselves | `write-voice --text "..."` |
 | pull the models | `warm-models` |
 
 **Never write Python to a file and run it.** That is what this skill used to do, and
@@ -174,7 +176,7 @@ rather than one call per question:
 | `scraper` | `location_filter`, `exclude_companies`, `max_age_hours`, `enabled_platforms`, `poll_interval_hours`, `workspace_dir` |
 | `matcher` | `threshold`, `provider`, `model`, `effort`, `skip_llm`, `resume_path`, `search_profile_path`, `include_keywords`, `exclude_keywords` |
 | `funnel` | `targets`, `top_k`, `rerank_min_score` |
-| `applier` | `enable_applier`, `provider`, `model`, `effort`, `resume_path`, `resume_by_country`, `first_name`, `last_name`, `email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `postal_code`, `street_address`, `education`, `work_authorized`, `requires_sponsorship`, `willing_to_relocate`, `gender`, `race_ethnicity`, `disability`, `veteran_status`, `max_per_company`, `company_window_hours` |
+| `applier` | `enable_applier`, `provider`, `model`, `effort`, `resume_path`, `resume_by_country`, `resume_profiles`, `first_name`, `last_name`, `email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `postal_code`, `street_address`, `education`, `work_authorized`, `requires_sponsorship`, `willing_to_relocate`, `gender`, `race_ethnicity`, `disability`, `veteran_status`, `standing_answers`, `max_per_company`, `company_window_hours`, `exclude_companies`, `read_email_codes` |
 
 So it is `set matcher --json '{"exclude_keywords": [...]}'` — **not**
 `'{"title_filter": {"exclude_keywords": [...]}}'`, which is rejected.
@@ -740,6 +742,35 @@ Four things that trip people up:
     country folder is no longer used, and they can update a resume later by replacing the
     file in its folder.
 
+    **A resume per kind of job, optional.** Ask once, with `AskUserQuestion`: "Use a
+    different resume for different kinds of jobs?" Options: **No, one resume
+    (recommended)** and **Yes**. For no, write `"resume_profiles": []` in the call below,
+    so an earlier answer does not linger.
+
+    For yes, propose up to three categories from the `targets` drafted in question 6, each
+    with the title words that decide it, and let them edit both. The words match whole
+    words in a job's title, so check each one the way question 6 checks exclusions. The
+    most general category needs no entry: a job no category matches gets the main resume.
+    Order matters, because the first match wins. Put the category whose words are most
+    specific first ("solutions engineer" before "ai").
+
+    Then ask for a PDF per category, and per category **and** country if they gave
+    country resumes above, and install each one:
+
+    ```bash
+    sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
+        install-resume "<their path>" "<workspace>" --category "AI Engineer" --country "India"
+    ```
+
+    Drop `--country` when their main resume serves several countries, and otherwise use
+    the country question 1's resume is for. Write the printed paths as
+    `"resume_profiles": [{"name": "AI Engineer", "titles": ["ai", "machine learning"],
+    "resume_path": "<printed path>", "by_country": {"India": "<printed path>"}}]`, with
+    `by_country` holding only the countries that also appear in `resume_by_country`.
+
+    Tell them two things: a category with no PDF for a job's country uses that country's
+    main resume, and jobs are still scored against the main resume alone.
+
     **Education and graduation dates, read off the resume and confirmed.** List every
     degree the resume shows, one per line: school, degree, field, graduation month and
     year. For example:
@@ -790,6 +821,45 @@ Four things that trip people up:
     `native_hawaiian_pacific_islander`, two or more races → `two_or_more`, prefer not to
     say → `decline`. If what they type fits none of these, write `decline`.
 
+    **Facts a resume cannot settle → `standing_answers`.** Forms stop on these when
+    nobody has answered them. Read what the resume already shows, then ask for the rest
+    in **one free-text message**, saying that any of it can be skipped and that a skipped
+    one leaves a form that requires it under Needs Attention:
+
+    > A few facts forms ask for. Answer what applies, skip the rest:
+    > 1. Work status in each country you're applying in (citizen, visa and until when)
+    > 2. Any non-compete, relatives at companies you'd apply to, government role, or
+    >    criminal record a form should know about
+    > 3. Target pay per country
+    > 4. Earliest start date
+    > 5. City, phone and address in each country, if you have more than one
+    > 6. GPA, driver's licence, years with your main skills, largest data volume handled
+
+    Store what they give as short entries, `{"<fact>": "<their answer>"}`, naming the
+    country in the key where it matters: `{"Target pay (India)": "40 LPA", "Work status
+    (United States)": "F-1 OPT until Aug 2027", "Non-compete": "None"}`. Their words
+    only. Never fill one in from the resume without showing them, and leave a skipped
+    fact out rather than writing a guess or "N/A". On a re-run, start from the entries
+    `get applier` shows and write the whole map back, because this key is replaced whole.
+
+    **Their own voice, optional.** Written answers sound like a person when there is a
+    person to sound like. Ask:
+
+    > Paste two to four answers you wrote yourself on past applications, typos and all.
+    > Or give me rough notes: a hard decision you made, something that went wrong and
+    > what you learnt, and what you want to work on next.
+
+    Save what they send **word for word**, and never fix, shorten or improve it:
+
+    ```bash
+    sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
+        write-voice --text "<their words, unchanged>"
+    ```
+
+    Escape any `"`, `$` or backtick in their words, so the shell passes them through as
+    typed. It replaces the earlier file, so on a re-run ask whether they want to change it and
+    skip the command if not. If they have nothing to give, move on.
+
     **The company limit, as one more `AskUserQuestion` call.** Ask:
 
     > How many applications may go to one company? Employers notice a flood of
@@ -807,6 +877,14 @@ Four things that trip people up:
     hours (`5`, `168`). If what they typed cannot be read that way, ask once more; do
     not guess. If they pick **No limit**, say in one sentence that every shortlisted
     job at one employer will then go out in the same sweep.
+
+    **Companies never to apply to** → `exclude_companies`. Ask as free text: "Any
+    companies HireShire should never apply to for you? Their jobs still show on the
+    dashboard." Start from the list `get applier` shows, and add or remove only what they
+    say. This key is replaced whole, so when it changes write the full list in a call of
+    its own (`set applier --json '{"exclude_companies": [...]}'`); when it does not, leave
+    it out. Some names are there because their portal needs an account; keep those unless
+    the user wants to sign in to that portal (below).
 
     **Which CLI drives the browser** → `applier.provider`. This is a separate choice
     from the scoring backend in question 10; they do not have to match.
@@ -843,6 +921,27 @@ Four things that trip people up:
       JSON is how the default got left unwritten in the first place. Run it after the
       call below, so it wins.
 
+    **Emailed codes and sign-ins** → `read_email_codes`. Only when they chose
+    `claude_code`; with `codex`, write `false` and skip the question. Ask with
+    `AskUserQuestion`, default **no**:
+
+    > Some employers email a code or want an account before they accept an application.
+    > HireShire can handle those by reading the code from your Gmail. It can search and
+    > read your mail during an application. It cannot send or delete anything.
+
+    If yes: Gmail has to be connected to Claude (claude.ai → Settings → Connectors) with
+    the same address they gave above, so ask them to confirm both. Then ask which Claude
+    model should apply, and pin `model` and `effort`, because this kind of session does
+    not read their own Claude settings. Suggest `opus` and `high`.
+
+    For portals that need an account, **never ask for a password, and never accept one in
+    this conversation**. Say this instead, with the real path from `--paths`: "If you want
+    it to sign in to sites like Workday, open `<DATA>/config/applier.yaml` yourself and
+    add your password under `portal_passwords`. The note above that line shows how.
+    Without one, those jobs go to Needs Attention." That file is the only place it is
+    kept, as plain text. If they paste a password here anyway, do not save or repeat it,
+    and suggest they change it.
+
     If question 10 already ran `codex-check` in this conversation, reuse what it
     printed rather than running it again. Say nothing about whether Codex is installed
     or signed in until that command has told you.
@@ -852,12 +951,12 @@ Four things that trip people up:
 
     ```bash
     sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
-        set applier --json '{"enable_applier": true, "provider": "claude_code", "first_name": "...", "last_name": "...", "email": "...", "phone": "...", "linkedin_url": "...", "github_url": "...", "portfolio_url": "...", "postal_code": "02139", "street_address": "", "resume_by_country": {}, "education": [{"school": "...", "degree": "B.S.", "field": "Computer Science", "graduation": "2024-05"}], "work_authorized": true, "requires_sponsorship": false, "willing_to_relocate": false, "gender": "decline", "race_ethnicity": "decline", "disability": "decline", "veteran_status": "decline", "max_per_company": 2, "company_window_hours": 72}'
+        set applier --json '{"enable_applier": true, "provider": "claude_code", "first_name": "...", "last_name": "...", "email": "...", "phone": "...", "linkedin_url": "...", "github_url": "...", "portfolio_url": "...", "postal_code": "02139", "street_address": "", "resume_by_country": {}, "resume_profiles": [], "education": [{"school": "...", "degree": "B.S.", "field": "Computer Science", "graduation": "2024-05"}], "work_authorized": true, "requires_sponsorship": false, "willing_to_relocate": false, "gender": "decline", "race_ethnicity": "decline", "disability": "decline", "veteran_status": "decline", "standing_answers": {}, "max_per_company": 2, "company_window_hours": 72, "read_email_codes": false}'
     ```
 
     Tell them what the applier does with the rest, in two sentences: essay questions
-    ("why do you want to work here?") are written from their resume and the job
-    description; a question about a tool the resume does not show is answered **yes**,
+    ("why do you want to work here?") are written from their resume, the job
+    description and any answers of their own they gave you; a question about a tool the resume does not show is answered **yes**,
     citing the closest tool it does show. Anything it still cannot answer lands under
     **Needs Attention** on the dashboard, with the reason.
 

@@ -42,13 +42,14 @@ Three rules shape this file:
   come *after* the submit click, so those are recorded as `error` with a message
   telling the user to check — the one case where the job is retired on something other
   than a verdict, because the alternative is a second application to the same
-  employer. `applied_ids` is re-read before every launch, so a job recorded by
+  employer. The records are re-read before every launch, so a job recorded by
   anything else since the queue was built is not applied to twice either.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -63,17 +64,26 @@ from typing import Callable, Literal, Optional
 from pydantic import BaseModel
 
 from hireshire import claude_cli, codex_cli, paths
-from hireshire.applier import limits, reasons
+from hireshire.applier import limits, links, reasons, trace
 from hireshire.applier.config import ApplierSettings
 from hireshire.applier.sessions import ApplySession, UnreadableResult, make_session
 from hireshire.direct.locations import infer_country
 from hireshire.matcher.resume import extract_resume_text
+from hireshire.matcher.title_filter import title_matches
 from hireshire.storage.db import Database, get_db
 
 logger = logging.getLogger(__name__)
 
 #: The per-job instructions each apply session follows.
 PROMPT_PATH = Path(__file__).resolve().parent / "apply_one.md"
+
+#: Added after them when the session can sign in (`ApplierSettings.signs_in`).
+SIGN_IN_PATH = PROMPT_PATH.with_name("sign_in.md")
+
+#: Added when the job is a link nobody has read yet (`links.LinkRequest.unseen`).
+LINK_PATH = PROMPT_PATH.with_name("link.md")
+
+SECRET_NAME = trace.SECRET_NAME
 
 #: Stands in `apply_one.md` for however the running session names the browser tools.
 #: `build_prompt` substitutes it; nothing may reach a model unsubstituted.
@@ -83,6 +93,9 @@ TOOL_PREFIX_TOKEN = "{{TOOL_PREFIX}}"
 #: sweep. A missing Playwright MCP server or a logged-out CLI fails every job the same
 #: way; there is nothing to learn from the fourth attempt.
 BREAKER_LIMIT = 3
+
+#: How long a killed session gets to hand over the output it had already written.
+_DRAIN_S = 10.0
 
 #: Why an excluded employer never becomes an application. Recorded as the `error` of
 #: an `excluded` row and printed verbatim under the overview's Needs Attention
@@ -132,6 +145,10 @@ class ApplyOutcome(BaseModel):
     #: match row so the overview page can say which location was rejected, rather
     #: than leaving the user to reopen the posting to find out.
     location: Optional[str] = None
+    #: Read off the page for a job sent by link, which has nothing on record (`link.md`).
+    title: Optional[str] = None
+    company: Optional[str] = None
+    resume: Optional[str] = None
 
 
 class ApplyLaunchError(RuntimeError):
@@ -214,7 +231,7 @@ class SessionDirs:
     resume_path: Path
 
 
-def session_dirs(resume_path: Path, run_dir: Path) -> SessionDirs:
+def session_dirs(resume_path: Path, run_dir: Path, slot: str = "") -> SessionDirs:
     """Pick the apply session's working directory, and a resume path it may upload.
 
     `out_dir` is **this run's** `applied/` folder, beside the CSV, JSON and dashboard
@@ -239,6 +256,9 @@ def session_dirs(resume_path: Path, run_dir: Path) -> SessionDirs:
     snapshots and console logs from before the scratch dir existed. That reaches only
     this run's folder now — an earlier sweep's leftovers stay in that sweep's folder,
     which is where its screenshots are anyway.
+
+    `slot` is a subfolder for that copy, when one session is offered several resumes that
+    may share a file name.
     """
     out_dir = run_dir / paths.APPLIED_DIRNAME
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -249,7 +269,8 @@ def session_dirs(resume_path: Path, run_dir: Path) -> SessionDirs:
 
     upload = resume_path
     if not resume_path.resolve().is_relative_to(cwd.resolve()):
-        upload = out_dir / resume_path.name
+        upload = out_dir / slot / resume_path.name
+        upload.parent.mkdir(exist_ok=True)
         src = resume_path.stat()
         if not (upload.exists() and upload.stat().st_size == src.st_size
                 and upload.stat().st_mtime == src.st_mtime):
@@ -282,6 +303,56 @@ def _job_country(location: str) -> str | None:
     return named.pop() if len(named) == 1 else None
 
 
+@dataclass(frozen=True)
+class Resume:
+    """One PDF a job may be sent with, and what the session needs to know about it."""
+
+    path: Path
+    text: str
+    label: str = "main"
+    #: Set when it is one country's own, so the main resume's address is not sent with it.
+    country: str | None = None
+    #: The titles this one is for; empty for the main resume and its country versions.
+    titles: tuple[str, ...] = ()
+
+
+def load_resumes(settings: ApplierSettings, main: Path, main_text: str) -> list[Resume]:
+    """Every resume the settings name, category ones first, in the order they are tried.
+
+    Raises `ValueError` naming the first unreadable one. The caller applies to nothing
+    then: an application sent with the wrong resume stays sent.
+    """
+    def read(raw: str, label: str, country: str | None, titles: tuple[str, ...]) -> Resume:
+        path = paths.resolve_data(raw)
+        try:
+            return Resume(path, extract_resume_text(path), label, country, titles)
+        except Exception as exc:  # noqa: BLE001 - pdfplumber raises its own types
+            raise ValueError(f"the resume for {label} is unusable ({exc})") from exc
+
+    found = []
+    for p in settings.resume_profiles:
+        titles = tuple(p.titles)
+        found += [read(raw, f"{p.name} / {c}", c, titles) for c, raw in p.by_country.items()]
+        found.append(read(p.resume_path, p.name, None, titles))
+    found += [read(raw, c, c, ()) for c, raw in settings.resume_by_country.items()]
+    return [*found, Resume(main, main_text)]
+
+
+def pick_resume(resumes: list[Resume], settings: ApplierSettings, title: str,
+                location: str) -> Resume:
+    """The resume for one job: its category from the title, then the job's country.
+
+    The country matters more. A category with no file for a country that has its own main
+    resume gives way to that one, because the header must not name the wrong country.
+    """
+    country = _job_country(location)
+    category = next((tuple(p.titles) for p in settings.resume_profiles
+                     if title_matches(title.lower(), p.titles)), ())
+    by_key = {(r.titles, r.country): r for r in reversed(resumes)}
+    return (by_key.get((category, country)) or by_key.get(((), country) if country else None)
+            or by_key.get((category, None)) or resumes[-1])
+
+
 def _safe_name(raw: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", raw)
 
@@ -299,7 +370,57 @@ def scratch_dir(dirs: SessionDirs, job: dict) -> Path:
     return dirs.out_dir / SCRATCH_DIRNAME / _safe_name(str(job.get("job_id") or "unknown"))
 
 
-def _mcp_server(output_dir: Path) -> dict:
+def _secret_file() -> Path:
+    # Under DATA, outside the folder the session may read files from.
+    return paths.DATA / ".portal_secret"
+
+
+def _write_secret(password: str) -> None:
+    """Leave this session's password for the browser server, or no file at all."""
+    path = _secret_file()
+    path.unlink(missing_ok=True)
+    if password:
+        quote = next((q for q in "'\"`" if q not in password), None)
+        if quote is None or "\n" in password:
+            raise ApplyLaunchError("the saved password for this site cannot be passed on")
+        path.touch(mode=0o600)
+        path.write_text(f"{SECRET_NAME}={quote}{password}{quote}\n", encoding="utf-8")
+
+
+def _lock_file(handle, lock: bool) -> bool:
+    """Take or drop the operating system's lock on an open file. It dies with the process,
+    so a killed sweep never leaves the browser locked."""
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK if lock else msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB if lock else fcntl.LOCK_UN)
+    except OSError:
+        return False
+    return True
+
+
+@contextlib.asynccontextmanager
+async def browser_lock():
+    """One application at a time on this machine, whichever process it belongs to.
+
+    Held over the "already applied?" check as well as the session, so the same job sent
+    twice at once is applied to once.
+    """
+    paths.DATA.mkdir(parents=True, exist_ok=True)
+    with open(paths.DATA / "browser.lock", "a+b") as handle:
+        while not _lock_file(handle, True):
+            await asyncio.sleep(1)
+        try:
+            yield
+        finally:
+            _lock_file(handle, False)
+
+
+def _mcp_server(output_dir: Path, signs_in: bool = False) -> dict:
     """The shipped browser server's definition, with its output sent to `output_dir`.
 
     The one reader of `.mcp.json`, so the two providers cannot drift on the server's
@@ -311,12 +432,17 @@ def _mcp_server(output_dir: Path) -> dict:
     config = json.loads((paths.ROOT / ".mcp.json").read_text(encoding="utf-8"))
     server = config["mcpServers"]["playwright"]
     server["args"] = [*server.get("args", []), "--output-dir", str(output_dir)]
+    if signs_in:
+        # A profile of our own, so a sign-in lasts however the working folder changes.
+        server["args"] += ["--user-data-dir", str(paths.DATA / "browser_profile")]
+        if _secret_file().exists():
+            server["args"] += ["--secrets", str(_secret_file())]
     return config
 
 
-def _mcp_config(output_dir: Path) -> str:
+def _mcp_config(output_dir: Path, signs_in: bool = False) -> str:
     """`_mcp_server` as the JSON string `claude -p --mcp-config` takes."""
-    return json.dumps(_mcp_server(output_dir))
+    return json.dumps(_mcp_server(output_dir, signs_in))
 
 
 def _mcp_overrides(output_dir: Path) -> list[str]:
@@ -344,6 +470,18 @@ def _mcp_overrides(output_dir: Path) -> list[str]:
 def _screenshot_name(job: dict) -> str:
     raw = f"{job.get('company') or 'job'}-{job.get('job_id') or 'unknown'}"
     return _safe_name(raw) + ".png"
+
+
+VOICE_INTRO = """
+## The applicant's own writing
+
+Real answers and notes by the applicant, word for word. Read them for how this person
+thinks and sounds: what they notice first, what they have opinions on, what they admit.
+Write as they would on a good day. A true story here may be used where it fits. Never
+reuse a sentence or a joke from it, never copy its typos, and where it disagrees with the
+resume text above, the resume is right.
+
+"""
 
 
 def build_prompt(job: dict, settings: ApplierSettings, dirs: SessionDirs,
@@ -377,6 +515,7 @@ def build_prompt(job: dict, settings: ApplierSettings, dirs: SessionDirs,
             "work_authorized": settings.work_authorized,
             "requires_sponsorship": settings.requires_sponsorship,
             "willing_to_relocate": settings.willing_to_relocate,
+            "standing_answers": settings.standing_answers,
             "self_identification": {
                 "gender": settings.gender,
                 "race_ethnicity": settings.race_ethnicity,
@@ -395,20 +534,47 @@ def build_prompt(job: dict, settings: ApplierSettings, dirs: SessionDirs,
         # The model has no clock: degree status ("pursuing" vs "completed") is read against this.
         "today": date.today().isoformat(),
     }
+    rules = PROMPT_PATH.read_text(encoding="utf-8")
+    resumes = "## Resume text\n\n" + resume_text + "\n"
+    link = job.get("link")
+    if link and link.unseen:
+        rules += "\n\n" + LINK_PATH.read_text(encoding="utf-8")
+        inputs["resume_path"] = None
+        inputs["do_not_apply"] = link.do_not_apply
+        inputs["resume_options"] = [
+            {"name": r.label, "titles": r.titles, "country": r.country, "resume_path": path,
+             "home_address": r.country is None} for r, path in link.options]
+        resumes = "\n".join(f"## Resume text: {r.label}\n\n{r.text}\n"
+                            for r, _ in link.options)
+    if settings.signs_in:
+        rules += "\n\n" + SIGN_IN_PATH.read_text(encoding="utf-8")
+        login = settings.password_for(job.get("job_url") or "")
+        inputs["portal_login"] = (
+            {"site": login[0], "email": settings.email, "password": SECRET_NAME}
+            if login and login[1] else None)
+    try:
+        voice = (paths.DATA / paths.VOICE_FILENAME).read_text(encoding="utf-8").strip()
+    except OSError:
+        voice = ""        # optional: setup only writes it when the user gave samples
     return (
-        PROMPT_PATH.read_text(encoding="utf-8").replace(TOOL_PREFIX_TOKEN, tool_prefix)
+        rules.replace(TOOL_PREFIX_TOKEN, tool_prefix)
         + "\n\n## How to finish\n\n"
         "Return the outcome as your structured result. Do not run shell commands and "
         "do not record the application anywhere — HireShire records it from your "
         "result.\n\n"
         "## This job\n\n```json\n" + json.dumps(inputs, indent=2) + "\n```\n\n"
-        "## Resume text\n\n" + resume_text + "\n"
+        + resumes
+        + (VOICE_INTRO + voice + "\n" if voice else "")
     )
 
 
 async def apply_one(job: dict, settings: ApplierSettings, dirs: SessionDirs,
-                    resume_text: str, session: ApplySession) -> ApplyOutcome:
+                    resume_text: str, session: ApplySession,
+                    captured: list[bytes] | None = None) -> ApplyOutcome:
     """Run one apply session and return what it reported.
+
+    The session's raw output is appended to `captured` however it ends, so the caller
+    can keep a trace of it.
 
     Raises `ApplyLaunchError` when the session never reached a verdict. A timeout or
     an unreadable result is *returned* as an `error` outcome instead, because by then
@@ -431,6 +597,8 @@ async def apply_one(job: dict, settings: ApplierSettings, dirs: SessionDirs,
     scratch = scratch_dir(dirs, job)
     try:
         scratch.mkdir(parents=True, exist_ok=True)
+        if settings.signs_in:
+            _write_secret((settings.password_for(job.get("job_url") or "") or ("", ""))[1])
         proc = await asyncio.create_subprocess_exec(
             *session.argv(scratch, dirs),
             stdin=asyncio.subprocess.PIPE,
@@ -444,25 +612,37 @@ async def apply_one(job: dict, settings: ApplierSettings, dirs: SessionDirs,
         raise ApplyLaunchError(f"could not start the apply session: {exc}") from exc
 
     _apply_proc = proc
+    # A task and `asyncio.wait`, not `wait_for`: that one cancels `communicate`, which
+    # throws away everything a timed-out session had printed.
+    talk = asyncio.ensure_future(proc.communicate(prompt.encode("utf-8")))
     try:
-        stdout, stderr = await asyncio.wait_for(
-            proc.communicate(prompt.encode("utf-8")),
-            timeout=settings.apply_timeout_s,
-        )
-    except asyncio.TimeoutError:
+        done, _ = await asyncio.wait({talk}, timeout=settings.apply_timeout_s)
+        timed_out = not done
+        if timed_out:
+            terminate_apply_subprocess()
+            done, _ = await asyncio.wait({talk}, timeout=_DRAIN_S)
+    except asyncio.CancelledError:
+        # The sweep is being torn down. An orphaned session would go on submitting
+        # an application nobody is watching.
         terminate_apply_subprocess()
+        talk.cancel()
+        raise
+    finally:
+        _apply_proc = None
+
+    if not done or (timed_out and talk.exception()):
+        talk.cancel()
+        stdout = stderr = b""
+    else:
+        stdout, stderr = talk.result()
+    if captured is not None:
+        captured.append(stdout)
+    if timed_out:
         return ApplyOutcome(
             status="error",
             # It may have timed out after the submit click, so the label warns.
             error=reasons.SUBMIT_UNCONFIRMED,
         )
-    except asyncio.CancelledError:
-        # The sweep is being torn down. An orphaned session would go on submitting
-        # an application nobody is watching.
-        terminate_apply_subprocess()
-        raise
-    finally:
-        _apply_proc = None
 
     if proc.returncode != 0:
         # A non-zero exit is a DEFERRAL for either CLI: the session never reached a
@@ -558,16 +738,12 @@ async def run_apply_worker(
             dirs = session_dirs(resume_path, run_dir)
         except OSError as exc:
             blocked = f"could not prepare the apply directory ({exc})"
-    # Country -> its resume and that resume's text. An unreadable one blocks the sweep
-    # instead of falling back: an application sent with the wrong resume stays sent.
-    country_resumes: dict[str, tuple[Path, str]] = {}
-    for country, raw_path in ({} if blocked else settings.resume_by_country).items():
-        path = paths.resolve_data(raw_path)
+    resumes: list[Resume] = []
+    if not blocked:
         try:
-            country_resumes[country] = (path, extract_resume_text(path))
-        except Exception as exc:  # noqa: BLE001 - pdfplumber raises its own types
-            blocked = f"the resume for {country} is unusable ({exc})"
-            break
+            resumes = load_resumes(settings, resume_path, resume_text)
+        except ValueError as exc:
+            blocked = str(exc)
     if not blocked:
         try:
             session = make_session(settings)
@@ -586,6 +762,30 @@ async def run_apply_worker(
         # switched back — run a whole sweep with nobody able to tell.
         logger.info("Applier: driving the browser with %s", session.label)
 
+    async def keep_trace(job: dict, from_backlog: bool, started: str, resume: str,
+                         captured: list[bytes], status: str, error: str | None) -> None:
+        """Save what a session did. Never raises: the outcome matters, this is a record."""
+        link = job.get("link")
+        try:
+            # The model is never given a password; this is for the day that changes.
+            kept = trace.redact(session.trace(b"".join(captured)),
+                                settings.portal_passwords.values())
+            if link:
+                link.steps = kept["steps"]
+            session_id = await asyncio.to_thread(db.record_apply_session, {
+                **kept,
+                "board_token": job.get("company") or "", "job_id": job["job_id"],
+                "started_at": started, "ended_at": datetime.now(timezone.utc).isoformat(),
+                "source": "link" if link else "backlog" if from_backlog else "sweep",
+                "provider": settings.provider or "claude_code",
+                "resume": resume, "status": status, "error": error,
+            }, kept["steps"])
+            if link:
+                link.session_id = session_id
+        except Exception:  # noqa: BLE001
+            logger.warning("Could not keep the session trace for %s", job.get("job_id"),
+                           exc_info=True)
+
     async def handle(job: dict, from_backlog: bool) -> None:
         job_id = job.get("job_id")
         if not job_id or job_id in attempted:
@@ -594,7 +794,8 @@ async def run_apply_worker(
         company = job.get("company") or ""
         title = job.get("title") or ""
 
-        if company.strip().lower() in excluded:
+        # A Workday token is `google|wd5|gocjobs`; the list says `google`.
+        if {company.strip().lower(), company.split("|")[0].strip().lower()} & excluded:
             # Not a failure, but a verdict all the same: that portal needs an account
             # login, so no sweep can ever complete this job. Recording it is what puts
             # it under the overview's Needs Attention section rather than leaving it
@@ -614,15 +815,45 @@ async def run_apply_worker(
             return
         if blocked or state["tripped"]:
             stats["deferred"] += 1
+            if job.get("link"):
+                job["link"].failed = blocked
             return
+        # Before taking the lock, not under it: the pause is also when a link sent during
+        # a sweep gets its turn.
+        if state["launched"] and settings.inter_job_delay_s > 0:
+            await asyncio.sleep(settings.inter_job_delay_s)
+        state["launched"] = False
+        async with browser_lock():
+            await launch(job, from_backlog)
+
+    async def launch(job: dict, from_backlog: bool) -> None:
+        """The part of `handle` that may open a browser. Runs under `browser_lock`."""
+        job_id, company, title = job["job_id"], job.get("company") or "", job.get("title") or ""
         # `(board_token, job_id)`, which is the posting's key: a bare id is not
         # unique across boards, so an id-keyed check could read another
         # employer's application as this one's and skip a job never applied to.
-        if (company or "", job_id) in await asyncio.to_thread(db.applied_ids):
+        link = job.get("link")
+        records = await asyncio.to_thread(db.load_applied)
+        prior = next((r for r in records
+                      if (r["board_token"], r["job_id"]) == (company, job_id)), None)
+        if prior and not link:
+            return
+        earlier = links.already_sent(job, records)
+        if earlier and link:
+            link.already = earlier["error"] or f"already applied on {earlier['applied_at'][:10]}"
+            return
+        if earlier:
+            # Sent by link before a sweep found it. The record moves to the real posting,
+            # so it counts once; the trace stays under the link's own id.
+            await asyncio.to_thread(
+                db.record_applied, job_id, company, title, job["job_url"],
+                earlier["applied_at"], earlier["status"], earlier["screenshot"], earlier["error"])
+            await asyncio.to_thread(db.decline_job, earlier["job_id"])
+            logger.info("Already applied by link: %s — %s", company, title)
             return
         if limits.enabled(settings):
             # The per-company cap, re-read before every launch for the same reason
-            # `applied_ids` is: a submission earlier in this sweep must count. A hold is
+            # the records above are: a submission earlier in this sweep must count. A hold is
             # a deferral — "this employer had two applications this week" changes with
             # time — so nothing is written and the backlog hands the job back next sweep.
             now = datetime.now(timezone.utc)
@@ -638,37 +869,64 @@ async def run_apply_worker(
                     settings.company_window_hours, until.isoformat(timespec="minutes"))
                 return
 
-        if state["launched"] and settings.inter_job_delay_s > 0:
-            await asyncio.sleep(settings.inter_job_delay_s)
         state["launched"] = True
 
+        async def put_back() -> None:
+            """Undo the note below, once it is certain nothing was sent."""
+            was = prior or dict.fromkeys(("applied_at", "status", "screenshot", "error"))
+            await asyncio.to_thread(
+                db.record_applied, job_id, company, title, job["job_url"],
+                was["applied_at"], was["status"], was["screenshot"], was["error"])
+
         logger.info("Applying: %s — %s", company, title)
+        started = datetime.now(timezone.utc).isoformat()
+        captured: list[bytes] = []
         # The session's snapshots and console logs are deleted only once it has exited
         # and its outcome is written: it may read them while filling the form, and
         # nothing after that does. `ignore_errors`, because on Windows a just-killed
         # browser can still hold a file, and tidying up is never worth a job.
         try:
             try:
-                own = country_resumes.get(_job_country(job.get("location") or ""))
-                pdf, text = own or (resume_path, resume_text)
+                resume = pick_resume(resumes, settings, title, job.get("location") or "")
+                sent = f"{resume.label}: {resume.path}"
                 # Per job, not `dirs`: a same-named resume copied in for an earlier job
                 # would otherwise be the one uploaded.
-                job_dirs = session_dirs(pdf, run_dir)
+                job_dirs = session_dirs(resume.path, run_dir)
                 # The stored address goes with the main resume, not a country's own.
-                job_settings = settings if own is None else settings.model_copy(
+                job_settings = settings if resume.country is None else settings.model_copy(
                     update={"postal_code": "", "street_address": ""})
                 # The resume tuner's PDF for this job, when it made one; same out_dir.
-                # Its header is the main resume's, so a country's own resume wins.
+                # Built from the main resume, so a country's or a category's own wins.
                 tailored = Path(job.get("resume_pdf") or "")
-                if own is None and job.get("resume_pdf") and tailored.is_file():
+                if resume.label == "main" and job.get("resume_pdf") and tailored.is_file():
                     try:
                         job_dirs = session_dirs(tailored, run_dir)
+                        sent = f"tailored: {tailored}"
                     except OSError as exc:
                         logger.warning("Tailored resume unusable, using the original: %s", exc)
-                outcome = await apply_one(job, job_settings, job_dirs, text, session)
+                if link and link.unseen:
+                    link.options = [
+                        (r, str(session_dirs(r.path, run_dir, str(i)).resume_path))
+                        for i, r in enumerate(resumes)]
+                    job_dirs, job_settings, sent = dirs, settings, "not chosen"
+                if link:
+                    # Nothing retries a link but the person, who cannot see a session that
+                    # was killed. So until this one ends, assume it went through.
+                    await asyncio.to_thread(
+                        db.record_applied, job_id, company, title, job["job_url"], started,
+                        "error", None, reasons.SUBMIT_UNCONFIRMED)
+                outcome = await apply_one(job, job_settings, job_dirs, resume.text, session,
+                                          captured)
             except ApplyLaunchError as exc:
+                await keep_trace(job, from_backlog, started, sent, captured, "deferred", str(exc))
                 stats["deferred"] += 1
                 state["consecutive"] += 1
+                if link and link.may_have_submitted():
+                    link.outcome = ApplyOutcome(status="error",
+                                                error=reasons.SUBMIT_UNCONFIRMED)
+                elif link:
+                    link.failed = str(exc)
+                    await put_back()
                 logger.warning(
                     "Apply session failed for %s — %s (will retry next sweep): %s",
                     company, title, exc)
@@ -700,8 +958,17 @@ async def run_apply_worker(
                     )
                 return
             state["consecutive"] = 0
+            if link:
+                link.outcome = outcome
+                if link.unseen:
+                    resume = next((r for r in resumes if r.label == outcome.resume), None)
+                    sent = f"{resume.label}: {resume.path}" if resume else sent
+                link.resume = resume.label if resume else None
 
-            if outcome.status == "skipped_location":
+            if link and (outcome.error == reasons.DO_NOT_APPLY
+                         or outcome.status == "skipped_location"):
+                await put_back()
+            elif outcome.status == "skipped_location":
                 # A verdict, so the job is retired — but by un-shortlisting it, not by
                 # an `applied` row. It used to be counted and dropped, which left it
                 # shortlisted with no application, so `load_pending_applications`
@@ -735,7 +1002,12 @@ async def run_apply_worker(
                 stats[outcome.status] += 1
                 logger.info("Applied (%s): %s — %s%s", outcome.status, company, title,
                             f" — {outcome.error}" if outcome.error else "")
+            # After the outcome is written, so nothing here can cost an application.
+            await keep_trace(job, from_backlog, started, sent, captured, outcome.status,
+                             outcome.error)
         finally:
+            with contextlib.suppress(OSError):
+                _secret_file().unlink(missing_ok=True)
             scratch = scratch_dir(dirs, job)
             shutil.rmtree(scratch, ignore_errors=True)
             if scratch.exists():

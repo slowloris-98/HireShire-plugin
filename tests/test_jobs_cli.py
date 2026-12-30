@@ -201,3 +201,16 @@ def test_an_unreadable_database_is_a_message_not_a_traceback(tmp_path, monkeypat
     monkeypatch.setattr(jobs_cli, "get_db", boom)
     assert jobs_cli.main(["list"]) == 1
     assert "OSError: database is locked" in capsys.readouterr().err
+
+
+def test_trace_prints_what_the_applier_typed(cli, capsys):
+    cli.record_apply_session(
+        {"board_token": "acme", "job_id": "j1", "started_at": "2026-12-30T01:00:00+00:00",
+         "status": "submitted"},
+        [{"tool": "browser_type", "input": {"element": "Why us?", "text": "The queue."}}])
+    for flags in (["--job-id", "j1"], ["--since", "2026-12-30"]):
+        assert jobs_cli.main(["trace", *flags]) == 0
+        (row,) = _out(capsys)
+        assert row["steps"][0]["input"]["text"] == "The queue."
+    assert jobs_cli.main(["trace", "--since", "2026-12-31"]) == 0
+    assert _out(capsys) == []
