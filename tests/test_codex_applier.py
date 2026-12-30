@@ -172,7 +172,8 @@ def test_the_apply_schema_goes_to_codex_as_a_path_in_the_strict_dialect(
     assert path.parent == paths.CODEX_DIR      # DATA, so it survives an update
     schema = json.loads(path.read_text(encoding="utf-8"))
     assert schema["additionalProperties"] is False
-    assert set(schema["required"]) == {"status", "screenshot", "error", "location"}
+    assert set(schema["required"]) == {"status", "screenshot", "error", "location",
+                                       "title", "company", "resume"}
     assert "default" not in json.dumps(schema)
 
 

@@ -109,6 +109,9 @@ def strict_schema(schema: Any) -> Any:
     if not isinstance(schema, dict):
         return schema
     out = {k: strict_schema(v) for k, v in schema.items() if k not in _UNSUPPORTED_KEYWORDS}
+    for names in ("properties", "$defs"):
+        if names in schema:     # a field may be called `title`; there it is no keyword
+            out[names] = {k: strict_schema(v) for k, v in schema[names].items()}
     if out.get("type") == "object" or "properties" in out:
         out["additionalProperties"] = False
         out["required"] = list(out.get("properties", {}))

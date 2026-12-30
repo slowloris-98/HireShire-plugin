@@ -36,6 +36,12 @@ Start Hireshire from a claude session in a folder with your resume.
 /hireshire:start-orchestration
 ```
 
+To apply to one job from its link, on any site:
+
+```
+/hireshire:apply-link <link>
+```
+
 The sweep's status and your shortlisted jobs are here:
 
 **Windows**

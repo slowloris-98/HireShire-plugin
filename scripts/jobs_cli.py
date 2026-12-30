@@ -17,6 +17,11 @@ applied to a second time by the next sweep, because nothing had retired it.
 `trace` is the read-only exception: what the applier typed for a job, or in every
 session since a date, for checking the answers it gave.
 
+`apply-link --url <link>` is the other exception: it opens a browser and submits a real
+application to one job. It is left out of `SUBCOMMANDS` and the guard on purpose, so
+Claude Code asks first. Its last printed line is one JSON object, for other programs to
+read; `docs/APPLY_LINK.md` is that contract.
+
 Two outcomes, deliberately asymmetric, because an application is a row in `applied`
 and a decision not to apply is not:
 
@@ -44,6 +49,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -180,6 +186,19 @@ def cmd_trace(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_apply_link(args: argparse.Namespace) -> int:
+    """Apply to the job behind one link. The last line printed is always the answer."""
+    from hireshire.applier.links import apply_link
+
+    logging.basicConfig(level=logging.INFO, stream=sys.stderr,
+                        format="%(asctime)s %(message)s")
+    reply = apply_link(args.url, force=args.force)
+    if reply["session_id"] is not None:
+        _rebuild_reports()
+    print(json.dumps(reply, default=str), flush=True)
+    return 1 if reply["result"] == "failed" else 0
+
+
 def cmd_compact(args: argparse.Namespace) -> int:
     """Reclaim the disk space the one-time `postings` upgrade freed.
 
@@ -242,6 +261,12 @@ def build_parser() -> argparse.ArgumentParser:
     which.add_argument("--job-id")
     which.add_argument("--since", help="Every session since this date (YYYY-MM-DD)")
 
+    a = sub.add_parser("apply-link", help="Apply to one job, given only its link. "
+                                          "Submits a real application")
+    a.add_argument("--url", required=True)
+    a.add_argument("--force", action="store_true",
+                   help="Apply even if the company is on the do-not-apply list")
+
     c = sub.add_parser("compact", help="Reclaim disk space, and optionally forget "
                                        "old sweeps")
     c.add_argument("--keep", type=int, default=None,
@@ -257,6 +282,7 @@ HANDLERS = {
     "declined": cmd_declined,
     "compact": cmd_compact,
     "trace": cmd_trace,
+    "apply-link": cmd_apply_link,
 }
 
 

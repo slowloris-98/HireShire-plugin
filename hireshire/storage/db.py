@@ -2442,9 +2442,8 @@ class Database:
 
         Pairs rather than bare ids, for the reason `seen_ids` returns pairs: the id
         alone is not unique across boards, and this set is what stops a second
-        application to a job already applied to. Its two callers — the apply worker's
-        re-read before every launch, and the results CSV's `applied` column — both
-        have the board token to hand.
+        application to a job already applied to. Its caller, the results CSV's `applied`
+        column, has the board token to hand; the apply worker reads `load_applied`.
 
         Every status counts, not just `submitted`: the question is "has this posting
         been attempted", and an attempt that stopped short must not be attempted again
@@ -2753,6 +2752,21 @@ class Database:
             }
             for r in rows
         ]
+
+    def find_postings(self, job_ids: Iterable[str]) -> list[dict]:
+        """Every posting a job link could name: these ids, plus every applied-to or
+        shortlisted one. In the shape the apply worker takes, with where each stands."""
+        ids = list(job_ids)
+        columns = ("SELECT board_token AS company, job_id, title, "
+                   "COALESCE(location, '') AS location, COALESCE(url, '') AS job_url, "
+                   "COALESCE(tuned_resume_path, '') AS resume_pdf, "
+                   "apply_status, apply_error, shortlisted FROM postings WHERE ")
+        with self._lock:
+            rows = self._conn.execute(
+                f"{columns} job_id IN ({', '.join('?' * len(ids)) or 'NULL'}) "
+                f"UNION {columns} apply_status IS NOT NULL "
+                f"UNION {columns} shortlisted = 1", ids).fetchall()
+        return [dict(r) for r in rows]
 
     def record_tuned(self, job_id: str, board_token: str, path: str, key: str,
                      skills_json: str) -> int:

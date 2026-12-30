@@ -107,8 +107,30 @@ Four things about the applier that are easy to break:
     (`hide_input_in_errors`, and no YAML parser text, which quotes the line).
   - A sign-in persists in `DATA/browser_profile`, which one browser at a time may use.
 - **`browser_lock` is one application at a time per machine, not per process.** An OS file
-  lock, so a killed sweep frees it. It is held over the `applied_ids` check as well as the
+  lock, so a killed sweep frees it. It is held over the already-applied check as well as the
   session; checking first and locking second would apply twice to a job sent twice.
+  The pause between applications is taken *before* the lock, never under it: under it, a
+  link sent during a sweep would never get a turn until the sweep's queue was empty.
+- **A link is one more queue item, not a second applier.** `jobs_cli.py apply-link`
+  (`links.py`) finds or creates the posting and hands `run_apply_worker` one job carrying a
+  `LinkRequest`, which the worker fills in as it goes. `docs/APPLY_LINK.md` is the contract
+  other programs rely on: do not rename a key or a `result`, and keep the JSON the last
+  line printed. What differs from a sweep's job, and why:
+  - **The outcome is written before the browser opens**, as `SUBMIT_UNCONFIRMED`, and put
+    back only when the session's trace shows nothing that could press Submit. A sweep's
+    job has a backlog to return to; nobody is watching a link, and a caller that kills the
+    process would otherwise be free to send it twice.
+  - **Only a job that was, or may have been, sent is refused** (`links.is_settled`). A form
+    that stopped on a question can be sent again, which a sweep never does.
+  - **An unseen posting has no title or country**, so `link.md` gives the session every
+    resume and `pick_resume`'s two rules in words. Change one and change the other.
+  - It is filed as `link-<hash>` under a company guessed from the link. When a sweep later
+    shortlists the same posting, the worker moves the record onto it instead of applying
+    again, so it counts once.
+  - Only the user's own `exclude_companies` applies, checked by link and then by page. The
+    login portals the engine adds are left out: the user chose this job. So are the
+    location list and the per-company cap.
+  - It is not in `approve.py`'s list, on purpose: Claude Code asks before each one.
 - **A location skip is a verdict too, and is the one that retires a job with no
   application record.** The posting page states a location outside the user's list,
   which reads the same on every future sweep, so `Database.mark_not_shortlisted` clears
@@ -250,7 +272,7 @@ Four things about the applier that are easy to break:
   application flagged; answering as a human is a misrepresentation made in the user's
   name. It is a verdict — the form asks the same thing next sweep — and it is checked
   in-session only, because the question lives in the form, not the description.
-- **`applied_ids` is re-read before every launch**, so a job recorded since the queue
+- **The application records are re-read before every launch**, so a job recorded since the queue
   was built is never applied to twice.
 - **The session loads the browser server itself** (`--mcp-config <ROOT>/.mcp.json
   --strict-mcp-config`, the second only while signing in is off). A `claude -p` the engine starts is not guaranteed to load the

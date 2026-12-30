@@ -324,7 +324,10 @@ def _with_direct_portals(settings: ApplierSettings) -> list[str]:
     return merged
 
 
-def load_applier_config(path: str | Path | None = None) -> ApplierConfig:
+def load_applier_config(path: str | Path | None = None, *,
+                        direct_portals: bool = True) -> ApplierConfig:
+    """The user's applier settings. `direct_portals=False` leaves `exclude_companies` as
+    the user wrote it, for a job they sent themselves."""
     path = Path(path) if path is not None else paths.config_file("applier.yaml")
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -338,5 +341,6 @@ def load_applier_config(path: str | Path | None = None) -> ApplierConfig:
     settings.location_filter = _scraper_location_filter()
     # Unioned, not defaulted: a shipped default never reaches a user's existing copy,
     # which is how an install predating `amazon` kept driving Amazon's login wall.
-    settings.exclude_companies = _with_direct_portals(settings)
+    if direct_portals:
+        settings.exclude_companies = _with_direct_portals(settings)
     return ApplierConfig(settings=settings)

@@ -79,6 +79,10 @@ def required(topic: str) -> str:
     return f"{REQUIRED_QUESTION}: {topic}"
 
 
+#: Not a Needs Attention label either, and never stored: what a session answers when a
+#: link leads to a company the user excluded. The caller is told; the job is left alone.
+DO_NOT_APPLY = "On your do-not-apply list"
+
 #: Not a Needs Attention label: the sub-line on a *shortlisted* job the per-company cap
 #: is holding (`limits.py`). It is spelled here because this is where labels live.
 COMPANY_LIMIT = "Company limit reached"
