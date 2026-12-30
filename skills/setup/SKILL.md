@@ -176,7 +176,7 @@ rather than one call per question:
 | `scraper` | `location_filter`, `exclude_companies`, `max_age_hours`, `enabled_platforms`, `poll_interval_hours`, `workspace_dir` |
 | `matcher` | `threshold`, `provider`, `model`, `effort`, `skip_llm`, `resume_path`, `search_profile_path`, `include_keywords`, `exclude_keywords` |
 | `funnel` | `targets`, `top_k`, `rerank_min_score` |
-| `applier` | `enable_applier`, `provider`, `model`, `effort`, `resume_path`, `resume_by_country`, `resume_profiles`, `first_name`, `last_name`, `email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `postal_code`, `street_address`, `education`, `work_authorized`, `requires_sponsorship`, `willing_to_relocate`, `gender`, `race_ethnicity`, `disability`, `veteran_status`, `standing_answers`, `max_per_company`, `company_window_hours` |
+| `applier` | `enable_applier`, `provider`, `model`, `effort`, `resume_path`, `resume_by_country`, `resume_profiles`, `first_name`, `last_name`, `email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `postal_code`, `street_address`, `education`, `work_authorized`, `requires_sponsorship`, `willing_to_relocate`, `gender`, `race_ethnicity`, `disability`, `veteran_status`, `standing_answers`, `max_per_company`, `company_window_hours`, `exclude_companies`, `read_email_codes` |
 
 So it is `set matcher --json '{"exclude_keywords": [...]}'` — **not**
 `'{"title_filter": {"exclude_keywords": [...]}}'`, which is rejected.
@@ -878,6 +878,14 @@ Four things that trip people up:
     not guess. If they pick **No limit**, say in one sentence that every shortlisted
     job at one employer will then go out in the same sweep.
 
+    **Companies never to apply to** → `exclude_companies`. Ask as free text: "Any
+    companies HireShire should never apply to for you? Their jobs still show on the
+    dashboard." Start from the list `get applier` shows, and add or remove only what they
+    say. This key is replaced whole, so when it changes write the full list in a call of
+    its own (`set applier --json '{"exclude_companies": [...]}'`); when it does not, leave
+    it out. Some names are there because their portal needs an account; keep those unless
+    the user wants to sign in to that portal (below).
+
     **Which CLI drives the browser** → `applier.provider`. This is a separate choice
     from the scoring backend in question 10; they do not have to match.
 
@@ -913,6 +921,27 @@ Four things that trip people up:
       JSON is how the default got left unwritten in the first place. Run it after the
       call below, so it wins.
 
+    **Emailed codes and sign-ins** → `read_email_codes`. Only when they chose
+    `claude_code`; with `codex`, write `false` and skip the question. Ask with
+    `AskUserQuestion`, default **no**:
+
+    > Some employers email a code or want an account before they accept an application.
+    > HireShire can handle those by reading the code from your Gmail. It can search and
+    > read your mail during an application. It cannot send or delete anything.
+
+    If yes: Gmail has to be connected to Claude (claude.ai → Settings → Connectors) with
+    the same address they gave above, so ask them to confirm both. Then ask which Claude
+    model should apply, and pin `model` and `effort`, because this kind of session does
+    not read their own Claude settings. Suggest `opus` and `high`.
+
+    For portals that need an account, **never ask for a password, and never accept one in
+    this conversation**. Say this instead, with the real path from `--paths`: "If you want
+    it to sign in to sites like Workday, open `<DATA>/config/applier.yaml` yourself and
+    add your password under `portal_passwords`. The note above that line shows how.
+    Without one, those jobs go to Needs Attention." That file is the only place it is
+    kept, as plain text. If they paste a password here anyway, do not save or repeat it,
+    and suggest they change it.
+
     If question 10 already ran `codex-check` in this conversation, reuse what it
     printed rather than running it again. Say nothing about whether Codex is installed
     or signed in until that command has told you.
@@ -922,7 +951,7 @@ Four things that trip people up:
 
     ```bash
     sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
-        set applier --json '{"enable_applier": true, "provider": "claude_code", "first_name": "...", "last_name": "...", "email": "...", "phone": "...", "linkedin_url": "...", "github_url": "...", "portfolio_url": "...", "postal_code": "02139", "street_address": "", "resume_by_country": {}, "resume_profiles": [], "education": [{"school": "...", "degree": "B.S.", "field": "Computer Science", "graduation": "2024-05"}], "work_authorized": true, "requires_sponsorship": false, "willing_to_relocate": false, "gender": "decline", "race_ethnicity": "decline", "disability": "decline", "veteran_status": "decline", "standing_answers": {}, "max_per_company": 2, "company_window_hours": 72}'
+        set applier --json '{"enable_applier": true, "provider": "claude_code", "first_name": "...", "last_name": "...", "email": "...", "phone": "...", "linkedin_url": "...", "github_url": "...", "portfolio_url": "...", "postal_code": "02139", "street_address": "", "resume_by_country": {}, "resume_profiles": [], "education": [{"school": "...", "degree": "B.S.", "field": "Computer Science", "graduation": "2024-05"}], "work_authorized": true, "requires_sponsorship": false, "willing_to_relocate": false, "gender": "decline", "race_ethnicity": "decline", "disability": "decline", "veteran_status": "decline", "standing_answers": {}, "max_per_company": 2, "company_window_hours": 72, "read_email_codes": false}'
     ```
 
     Tell them what the applier does with the rest, in two sentences: essay questions

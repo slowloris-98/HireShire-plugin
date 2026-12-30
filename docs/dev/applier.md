@@ -85,6 +85,30 @@ Four things about the applier that are easy to break:
   sits in DATA and never receives a shipped default: an install set up before `amazon`
   was listed kept driving Amazon's login wall. So removing a portal from the YAML does
   not opt it back in, by design.
+  **`read_email_codes` lifts the portals a signing-in session can do**: Eightfold and
+  Oracle, plus any login portal with an entry in `portal_passwords`. The user's own list
+  is never lifted, and `google` on it also covers the Workday token `google|wd5|gocjobs`.
+- **Signing in is off by default, Claude only, and changes the fence, not the rules.**
+  `sign_in.md` is appended to the prompt; `apply_one.md` is untouched, so off is
+  bit-for-bit what it was. What was measured, each of which fails silently:
+  - `--strict-mcp-config` drops the claude.ai Gmail connector even when the config names
+    it, so the flag goes and `dontAsk` plus an allowlist is the fence: the browser and two
+    read-only Gmail tools. `--setting-sources ""` keeps the user's own allow rules (327 on
+    one install) out of an unattended session, and `--tools "Read,ToolSearch"` takes the
+    starting context from ~36k to ~10.5k tokens.
+  - That also drops the user's model setting, so `applier.model` is passed here and only
+    here, and only when it names a Claude model.
+  - **The model never holds a password.** It types `PORTAL_PASSWORD` and the browser
+    server enters the real one (`--secrets`), masking it in page output. The file is
+    written per session with that site's password alone and deleted after. Do not put the
+    value in the prompt: a page can talk to the model.
+  - Passwords live only in `applier.yaml`, typed by the user. They are not in
+    `config_writer`, and every message a bad file can produce hides them
+    (`hide_input_in_errors`, and no YAML parser text, which quotes the line).
+  - A sign-in persists in `DATA/browser_profile`, which one browser at a time may use.
+- **`browser_lock` is one application at a time per machine, not per process.** An OS file
+  lock, so a killed sweep frees it. It is held over the `applied_ids` check as well as the
+  session; checking first and locking second would apply twice to a job sent twice.
 - **A location skip is a verdict too, and is the one that retires a job with no
   application record.** The posting page states a location outside the user's list,
   which reads the same on every future sweep, so `Database.mark_not_shortlisted` clears
@@ -229,7 +253,7 @@ Four things about the applier that are easy to break:
 - **`applied_ids` is re-read before every launch**, so a job recorded since the queue
   was built is never applied to twice.
 - **The session loads the browser server itself** (`--mcp-config <ROOT>/.mcp.json
-  --strict-mcp-config`). A `claude -p` the engine starts is not guaranteed to load the
+  --strict-mcp-config`, the second only while signing in is off). A `claude -p` the engine starts is not guaranteed to load the
   plugin — measured, it did not, and the namespaced tools were simply absent. So in
   that session the tools are `mcp__playwright__*`, and `apply_one.md` names them that
   way. Do not "fix" the worker to use the namespaced names.

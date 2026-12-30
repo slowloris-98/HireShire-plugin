@@ -139,8 +139,10 @@ posting page (open its description tab if the form hides it). The rules that mat
     description is too vague to tell, open at most one page of the company's own site.
   - For "why us", start from their problem, not from the applicant. Then the one relevant
     piece of work, and what the applicant would want to learn or build there.
-  - Take one clear position the work supports. A lesson, a trade-off or a limit is worth
-    more than a success claim.
+  - Take one clear position the work supports. A lesson or a trade-off in the work itself
+    is worth more than a success claim.
+  - Lead with what the applicant can do. Do not volunteer what they lack. Say it only when
+    the question asks for it or the answer would mislead without it, once, in one clause.
   - Use numbers only as proof: none in a "why" answer, at most two in any other, at most
     four in a letter. Do not walk through the resume. They already have it.
   - Answer the exact question at the length it asks for. With no length given, 3 to 5
@@ -151,8 +153,9 @@ posting page (open its description tab if the form hides it). The rules that mat
   - No stock phrases: "I am excited to join", "passionate about", "aligns with",
     "I am writing to express", "dynamic", "leverage", "synergy", or anything like them.
     No closing line that offers to contribute, to discuss further or to bring value.
-  - **Never invent** a story, an opinion or a feeling. With nothing real to say, be short
-    and plain.
+  - **Never invent** a story, an opinion or a feeling. That includes the small ones: a
+    motive for a past decision, "much of the work was", "which taught me". Say what the
+    work was and what follows from it. With nothing real to say, be short and plain.
   - **Check each answer once before moving on.** Does it answer what was asked? Would it
     still read the same with another company's name in it? Does it contradict a box you
     ticked? If it fails, rewrite it once and move on.

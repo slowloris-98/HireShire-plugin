@@ -28,6 +28,7 @@ from typing import Any, Callable, Optional
 import yaml as pyyaml
 from pydantic import ValidationError
 from ruamel.yaml import YAML
+from ruamel.yaml.error import MarkedYAMLError
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
 from hireshire import paths
@@ -289,11 +290,11 @@ PHASE_SPECS: dict[str, PhaseSpec] = {
             ),
             "model": FieldSpec(
                 ("settings", "model"), "str",
-                "Codex model for applying; ignored for claude_code.",
+                "Model for applying. claude_code uses it only with read_email_codes on.",
             ),
             "effort": FieldSpec(
                 ("settings", "effort"), "enum",
-                "Codex reasoning effort for applying.", options=EFFORTS,
+                "Reasoning effort for applying, on the same terms as model.", options=EFFORTS,
             ),
             "resume_path": FieldSpec(
                 ("settings", "resume_path"), "str", "Resume PDF to upload.",
@@ -316,6 +317,16 @@ PHASE_SPECS: dict[str, PhaseSpec] = {
             "company_window_hours": FieldSpec(
                 ("settings", "company_window_hours"), "int",
                 "The window max_per_company counts over, in hours.",
+            ),
+            "exclude_companies": FieldSpec(
+                ("settings", "exclude_companies"), "str_list",
+                "Companies never applied to automatically, by the name on the dashboard. "
+                "Their jobs still appear, under Needs Attention.",
+            ),
+            "read_email_codes": FieldSpec(
+                ("settings", "read_email_codes"), "bool",
+                "Sign in to portals and read emailed codes through the user's Gmail "
+                "connector. claude_code only.",
             ),
             "first_name": FieldSpec(("settings", "first_name"), "str", "Applicant first name."),
             "last_name": FieldSpec(("settings", "last_name"), "str", "Applicant last name."),
@@ -409,7 +420,12 @@ _yaml.indent(mapping=2, sequence=4, offset=2)
 
 
 def _load_doc(path: Path):
-    return _yaml.load(path.read_text(encoding="utf-8"))
+    try:
+        return _yaml.load(path.read_text(encoding="utf-8"))
+    except MarkedYAMLError as exc:
+        # Not the parser's message: it quotes the line, which may hold a password.
+        line = exc.problem_mark.line + 1 if exc.problem_mark else "?"
+        raise ConfigError(f"{path.name} line {line} is not valid YAML") from None
 
 
 def _render(doc, path: Path) -> str:

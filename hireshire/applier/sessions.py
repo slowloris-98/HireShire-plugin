@@ -149,7 +149,17 @@ class ClaudeApplySession(ApplySession):
     Note what is deliberately absent: `--model` and `--effort` (this session takes the
     CLI's own defaults), and `--safe-mode`/`--tools ""`, which the judge sets and which
     would leave this session with no browser at all.
+
+    **With `read_email_codes` on, the session is fenced differently.** The Gmail connector
+    is dropped by `--strict-mcp-config` even when it is named, so that flag goes and an
+    allowlist under `dontAsk` does its job: the browser, two read-only Gmail tools, and
+    nothing else, not even the user's own allow rules (`--setting-sources ""`). That also
+    drops their model setting, so `applier.model` is passed when it names a Claude model.
     """
+
+    #: What a signing-in session may call. Reading mail only: nothing here sends or deletes.
+    _ALLOWED = ("mcp__playwright", "mcp__claude_ai_Gmail__search_threads",
+                "mcp__claude_ai_Gmail__get_message")
 
     tool_prefix = "mcp__playwright__"
 
@@ -160,17 +170,29 @@ class ClaudeApplySession(ApplySession):
     def label(self) -> str:
         # No model: this session passes no `--model`, so naming one would claim a choice
         # the sweep did not make — including a Codex model left behind by an earlier run.
+        if self._chosen_model():
+            return f"claude_code/{self._settings.model}"
         return "claude_code"
+
+    def _chosen_model(self) -> list[str]:
+        s = self._settings
+        if not (s.signs_in and codex_cli.is_claude_model(s.model)):
+            return []
+        return ["--model", s.model, "--effort", s.effort]
 
     def argv(self, scratch: Path, dirs) -> list[str]:
         from hireshire.applier import worker
 
+        fence = ["--permission-mode", "auto", "--strict-mcp-config"]
+        if self._settings.signs_in:
+            fence = ["--permission-mode", "dontAsk", "--setting-sources", "",
+                     "--tools", "Read,ToolSearch", "--allowedTools", ",".join(self._ALLOWED),
+                     *self._chosen_model()]
         return [
             "claude", "-p",
-            "--permission-mode", "auto",
+            *fence,
             "--no-session-persistence",
-            "--mcp-config", worker._mcp_config(scratch),
-            "--strict-mcp-config",
+            "--mcp-config", worker._mcp_config(scratch, self._settings.signs_in),
             "--output-format", "stream-json", "--verbose",
             "--json-schema", json.dumps(worker.ApplyOutcome.model_json_schema()),
         ]

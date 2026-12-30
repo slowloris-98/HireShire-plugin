@@ -78,12 +78,12 @@ def launcher(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def workspace(monkeypatch):
+def workspace(monkeypatch, tmp_path):
     """No workspace unless a test sets one — never whatever the dev config says."""
     ws: dict = {"dir": None}
     monkeypatch.setattr(worker.paths, "workspace_dir", lambda: ws["dir"])
-    # Nor the dev install's own voice.md, for the same reason.
-    monkeypatch.setattr(worker.paths, "VOICE_FILENAME", "no-voice-in-tests.md")
+    # Nor the dev install's own voice.md, browser lock or profile, for the same reason.
+    monkeypatch.setattr(worker.paths, "DATA", tmp_path / "data")
     return ws
 
 
@@ -1749,9 +1749,7 @@ def test_voice_and_standing_answers_reach_the_prompt_only_when_given(
     assert "The applicant's own writing" not in calls[0]["proc"].sent.decode("utf-8")
     assert _inputs(calls[0])["applicant"]["standing_answers"] == {}
 
-    monkeypatch.setattr(worker.paths, "DATA", tmp_path)
-    monkeypatch.setattr(worker.paths, "VOICE_FILENAME", "voice.md")
-    (tmp_path / "voice.md").write_text("I burnt my own money on evals.", encoding="utf-8")
+    (worker.paths.DATA / "voice.md").write_text("I burnt my own money on evals.", encoding="utf-8")
     facts = {"Target pay (United States)": "150000 USD"}
     _run(tmp_path, [_job("j2")], settings=_settings(tmp_path, standing_answers=facts))
     assert "I burnt my own money on evals." in calls[1]["proc"].sent.decode("utf-8")
@@ -1920,3 +1918,121 @@ def test_a_category_with_an_unknown_country_or_no_titles_is_refused(tmp_path):
     for bad in ({"titles": ["ai"], "by_country": {"Indai": "x.pdf"}}, {"titles": []}):
         with pytest.raises(ValueError):
             _settings(tmp_path, resume_profiles=[{"name": "AI", "resume_path": "a.pdf", **bad}])
+
+
+# --- signing in ------------------------------------------------------------------
+
+_LOGINS = {"myworkdayjobs.com": "generic-pw", "acme.wd5.myworkdayjobs.com": "it's \"own\"",
+           "microsoft.com": ""}
+
+
+def _signing(tmp_path, **over) -> ApplierSettings:
+    return _settings(tmp_path, read_email_codes=True, portal_passwords=_LOGINS, **over)
+
+
+def test_a_signing_in_session_is_fenced_by_an_allowlist(tmp_path, launcher):
+    """`--strict-mcp-config` drops the Gmail connector, so the fence has to be the
+    allowlist: the browser, reading mail, and nothing else."""
+    calls, _, _ = launcher
+    _run(tmp_path, [_job("j1")], settings=_signing(tmp_path, model="opus", effort="high"))
+    argv = list(calls[0]["argv"])
+
+    def after(flag):
+        return argv[argv.index(flag) + 1]
+    assert after("--permission-mode") == "dontAsk"
+    assert after("--setting-sources") == "" and after("--tools") == "Read,ToolSearch"
+    assert after("--allowedTools").split(",") == [
+        "mcp__playwright", "mcp__claude_ai_Gmail__search_threads",
+        "mcp__claude_ai_Gmail__get_message"]
+    assert "--strict-mcp-config" not in argv
+    assert (after("--model"), after("--effort")) == ("opus", "high")
+    assert str(worker.paths.DATA / "browser_profile") in after("--mcp-config").replace("\\\\", "\\")
+    assert "## Signing in" in calls[0]["proc"].sent.decode("utf-8")
+
+
+def test_signing_in_is_off_by_default_and_never_reaches_codex(tmp_path, launcher):
+    calls, _, _ = launcher
+    _run(tmp_path, [_job("j1")], settings=_settings(tmp_path, portal_passwords=_LOGINS))
+    sent = calls[0]["proc"].sent.decode("utf-8")
+    assert "## Signing in" not in sent and "portal_login" not in sent
+    assert "--strict-mcp-config" in calls[0]["argv"]
+    assert "--user-data-dir" not in str(calls[0]["argv"])
+    assert not _signing(tmp_path, provider="codex", model="gpt-5.6-terra").signs_in
+
+
+@pytest.mark.parametrize("url, site", [
+    ("https://acme.wd5.myworkdayjobs.com/x/job/1", "acme.wd5.myworkdayjobs.com"),
+    ("https://other.wd1.myworkdayjobs.com/x/job/1", "myworkdayjobs.com"),
+    ("https://notmyworkdayjobs.com/job/1", None),
+    ("https://evil.example/?u=myworkdayjobs.com", None),
+])
+def test_a_session_gets_its_own_sites_password_and_by_name_only(
+        tmp_path, launcher, monkeypatch, url, site):
+    calls, _, _ = launcher
+    files: list[str | None] = []
+    real = asyncio.create_subprocess_exec
+
+    async def look(*argv, **kw):
+        path = worker._secret_file()
+        files.append(path.read_text(encoding="utf-8") if path.exists() else None)
+        return await real(*argv, **kw)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", look)
+    _run(tmp_path, [dict(_job("j1"), job_url=url)], settings=_signing(tmp_path))
+
+    login = _inputs(calls[0])["portal_login"]
+    everything = str(calls[0]["argv"]) + calls[0]["proc"].sent.decode("utf-8")
+    if site is None:
+        assert login is None and files == [None] and "--secrets" not in everything
+    else:
+        assert login == {"site": site, "email": "ada@example.com", "password": worker.SECRET_NAME}
+        assert _LOGINS[site] in files[0] and "--secrets" in everything
+    assert "generic-pw" not in everything and 'it\'s "own"' not in everything
+    assert not worker._secret_file().exists(), "the password outlived its session"
+
+
+def test_a_password_is_in_no_message_a_bad_file_can_produce(tmp_path, monkeypatch):
+    monkeypatch.setattr(applier_config, "_scraper_location_filter", lambda: [])
+    path = tmp_path / "applier.yaml"
+    for body in ('portal_passwords: {a.com: "s3cret}', "portal_passwords: {a.com: 90210}",
+                 'portal_passwords: {a.com: "s3cret"}\n  effort: s3cret'):
+        path.write_text(f"settings:\n  {body}\n", encoding="utf-8")
+        with pytest.raises(ValueError) as err:
+            applier_config.load_applier_config(path)
+        assert "s3cret" not in str(err.value) and "90210" not in str(err.value)
+    assert "generic-pw" not in repr(_signing(tmp_path))
+
+
+def test_signing_in_lifts_only_the_portals_it_can_do(tmp_path, monkeypatch):
+    _write_tenants(tmp_path, [_TENANT_ROW])
+    on = ("[acme, google]\n  read_email_codes: true\n"
+          "  portal_passwords: {microsoft.com: '', google.com: 'x'}")
+    got = _exclusions(tmp_path, monkeypatch, on, json.dumps(_PORTALS))
+    # `google` stays because the user listed it, whatever password is saved.
+    assert set(got) == {"acme", "google", "amazon", "apple", "intuit", "meta", "rivian"}
+
+
+def test_a_listed_company_covers_its_workday_board(tmp_path, launcher):
+    calls, _, _ = launcher
+    _, db = _run(tmp_path, [_job("j1", company="google|wd5|gocjobs")])
+    assert calls == [] and _statuses(db) == {"j1": "excluded"}
+
+
+def test_one_browser_at_a_time_across_processes(tmp_path, launcher):
+    """Two workers over one database, as a sweep and a job link are: the second waits,
+    then finds the job already applied to."""
+    calls, _, _ = launcher
+    db = Database(tmp_path / "test.db")
+    _seed(db, [_job("j1")])
+
+    async def one():
+        q: asyncio.Queue = asyncio.Queue()
+        await q.put(_job("j1"))
+        await q.put(None)
+        return await worker.run_apply_worker(q, _settings(tmp_path), "r",
+                                             run_dir=_run_dir(tmp_path), db=db,
+                                             include_backlog=False)
+
+    async def both():
+        return await asyncio.gather(one(), one())
+    stats = asyncio.run(both())
+    assert len(calls) == 1 and sum(s["submitted"] for s in stats) == 1

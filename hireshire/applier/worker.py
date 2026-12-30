@@ -49,6 +49,7 @@ Three rules shape this file:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -75,6 +76,11 @@ logger = logging.getLogger(__name__)
 
 #: The per-job instructions each apply session follows.
 PROMPT_PATH = Path(__file__).resolve().parent / "apply_one.md"
+
+#: Added after them when the session can sign in (`ApplierSettings.signs_in`).
+SIGN_IN_PATH = PROMPT_PATH.with_name("sign_in.md")
+
+SECRET_NAME = trace.SECRET_NAME
 
 #: Stands in `apply_one.md` for however the running session names the browser tools.
 #: `build_prompt` substitutes it; nothing may reach a model unsubstituted.
@@ -353,7 +359,57 @@ def scratch_dir(dirs: SessionDirs, job: dict) -> Path:
     return dirs.out_dir / SCRATCH_DIRNAME / _safe_name(str(job.get("job_id") or "unknown"))
 
 
-def _mcp_server(output_dir: Path) -> dict:
+def _secret_file() -> Path:
+    # Under DATA, outside the folder the session may read files from.
+    return paths.DATA / ".portal_secret"
+
+
+def _write_secret(password: str) -> None:
+    """Leave this session's password for the browser server, or no file at all."""
+    path = _secret_file()
+    path.unlink(missing_ok=True)
+    if password:
+        quote = next((q for q in "'\"`" if q not in password), None)
+        if quote is None or "\n" in password:
+            raise ApplyLaunchError("the saved password for this site cannot be passed on")
+        path.touch(mode=0o600)
+        path.write_text(f"{SECRET_NAME}={quote}{password}{quote}\n", encoding="utf-8")
+
+
+def _lock_file(handle, lock: bool) -> bool:
+    """Take or drop the operating system's lock on an open file. It dies with the process,
+    so a killed sweep never leaves the browser locked."""
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK if lock else msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB if lock else fcntl.LOCK_UN)
+    except OSError:
+        return False
+    return True
+
+
+@contextlib.asynccontextmanager
+async def browser_lock():
+    """One application at a time on this machine, whichever process it belongs to.
+
+    Held over the "already applied?" check as well as the session, so the same job sent
+    twice at once is applied to once.
+    """
+    paths.DATA.mkdir(parents=True, exist_ok=True)
+    with open(paths.DATA / "browser.lock", "a+b") as handle:
+        while not _lock_file(handle, True):
+            await asyncio.sleep(1)
+        try:
+            yield
+        finally:
+            _lock_file(handle, False)
+
+
+def _mcp_server(output_dir: Path, signs_in: bool = False) -> dict:
     """The shipped browser server's definition, with its output sent to `output_dir`.
 
     The one reader of `.mcp.json`, so the two providers cannot drift on the server's
@@ -365,12 +421,17 @@ def _mcp_server(output_dir: Path) -> dict:
     config = json.loads((paths.ROOT / ".mcp.json").read_text(encoding="utf-8"))
     server = config["mcpServers"]["playwright"]
     server["args"] = [*server.get("args", []), "--output-dir", str(output_dir)]
+    if signs_in:
+        # A profile of our own, so a sign-in lasts however the working folder changes.
+        server["args"] += ["--user-data-dir", str(paths.DATA / "browser_profile")]
+        if _secret_file().exists():
+            server["args"] += ["--secrets", str(_secret_file())]
     return config
 
 
-def _mcp_config(output_dir: Path) -> str:
+def _mcp_config(output_dir: Path, signs_in: bool = False) -> str:
     """`_mcp_server` as the JSON string `claude -p --mcp-config` takes."""
-    return json.dumps(_mcp_server(output_dir))
+    return json.dumps(_mcp_server(output_dir, signs_in))
 
 
 def _mcp_overrides(output_dir: Path) -> list[str]:
@@ -462,12 +523,19 @@ def build_prompt(job: dict, settings: ApplierSettings, dirs: SessionDirs,
         # The model has no clock: degree status ("pursuing" vs "completed") is read against this.
         "today": date.today().isoformat(),
     }
+    rules = PROMPT_PATH.read_text(encoding="utf-8")
+    if settings.signs_in:
+        rules += "\n\n" + SIGN_IN_PATH.read_text(encoding="utf-8")
+        login = settings.password_for(job.get("job_url") or "")
+        inputs["portal_login"] = (
+            {"site": login[0], "email": settings.email, "password": SECRET_NAME}
+            if login and login[1] else None)
     try:
         voice = (paths.DATA / paths.VOICE_FILENAME).read_text(encoding="utf-8").strip()
     except OSError:
         voice = ""        # optional: setup only writes it when the user gave samples
     return (
-        PROMPT_PATH.read_text(encoding="utf-8").replace(TOOL_PREFIX_TOKEN, tool_prefix)
+        rules.replace(TOOL_PREFIX_TOKEN, tool_prefix)
         + "\n\n## How to finish\n\n"
         "Return the outcome as your structured result. Do not run shell commands and "
         "do not record the application anywhere — HireShire records it from your "
@@ -507,6 +575,8 @@ async def apply_one(job: dict, settings: ApplierSettings, dirs: SessionDirs,
     scratch = scratch_dir(dirs, job)
     try:
         scratch.mkdir(parents=True, exist_ok=True)
+        if settings.signs_in:
+            _write_secret((settings.password_for(job.get("job_url") or "") or ("", ""))[1])
         proc = await asyncio.create_subprocess_exec(
             *session.argv(scratch, dirs),
             stdin=asyncio.subprocess.PIPE,
@@ -674,7 +744,9 @@ async def run_apply_worker(
                          captured: list[bytes], status: str, error: str | None) -> None:
         """Save what a session did. Never raises: the outcome matters, this is a record."""
         try:
-            kept = trace.redact(session.trace(b"".join(captured)), ())
+            # The model is never given a password; this is for the day that changes.
+            kept = trace.redact(session.trace(b"".join(captured)),
+                                settings.portal_passwords.values())
             await asyncio.to_thread(db.record_apply_session, {
                 **kept,
                 "board_token": job.get("company") or "", "job_id": job["job_id"],
@@ -695,7 +767,8 @@ async def run_apply_worker(
         company = job.get("company") or ""
         title = job.get("title") or ""
 
-        if company.strip().lower() in excluded:
+        # A Workday token is `google|wd5|gocjobs`; the list says `google`.
+        if {company.strip().lower(), company.split("|")[0].strip().lower()} & excluded:
             # Not a failure, but a verdict all the same: that portal needs an account
             # login, so no sweep can ever complete this job. Recording it is what puts
             # it under the overview's Needs Attention section rather than leaving it
@@ -716,6 +789,12 @@ async def run_apply_worker(
         if blocked or state["tripped"]:
             stats["deferred"] += 1
             return
+        async with browser_lock():
+            await launch(job, from_backlog)
+
+    async def launch(job: dict, from_backlog: bool) -> None:
+        """The part of `handle` that may open a browser. Runs under `browser_lock`."""
+        job_id, company, title = job["job_id"], job.get("company") or "", job.get("title") or ""
         # `(board_token, job_id)`, which is the posting's key: a bare id is not
         # unique across boards, so an id-keyed check could read another
         # employer's application as this one's and skip a job never applied to.
@@ -845,6 +924,8 @@ async def run_apply_worker(
             await keep_trace(job, from_backlog, started, sent, captured, outcome.status,
                              outcome.error)
         finally:
+            with contextlib.suppress(OSError):
+                _secret_file().unlink(missing_ok=True)
             scratch = scratch_dir(dirs, job)
             shutil.rmtree(scratch, ignore_errors=True)
             if scratch.exists():

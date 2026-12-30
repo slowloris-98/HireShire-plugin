@@ -18,6 +18,10 @@ from typing import Any, Iterable, Iterator
 _OUTCOME_TOOL = "StructuredOutput"
 _ERROR_CHARS = 300
 
+#: What a session types in place of a portal password. The browser server reads the real
+#: one from a file and enters it (`--secrets`), so the model never holds it.
+SECRET_NAME = "PORTAL_PASSWORD"
+
 
 def _events(stdout: bytes) -> Iterator[dict]:
     for line in stdout.decode(errors="replace").splitlines():
@@ -118,5 +122,7 @@ def answers(steps: Iterable[dict]) -> list[dict]:
         else:
             continue
         for question, answer in fields:
+            if answer == SECRET_NAME:
+                continue
             found[str(question or "?")] = str(answer if answer is not None else "")
     return [{"question": q, "answer": a} for q, a in found.items()]
