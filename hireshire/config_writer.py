@@ -304,6 +304,11 @@ PHASE_SPECS: dict[str, PhaseSpec] = {
                 "Country name -> resume PDF for jobs in that country only; every other "
                 "job gets resume_path. {} = one resume for all.",
             ),
+            "resume_profiles": FieldSpec(
+                ("settings", "resume_profiles"), "record_list",
+                "A resume per kind of job: [{name, titles, resume_path, by_country}], first "
+                "match on the title wins, no match gets resume_path. [] = off.",
+            ),
             "max_per_company": FieldSpec(
                 ("settings", "max_per_company"), "int",
                 "Most applications to one company per company_window_hours. 0 = no cap.",

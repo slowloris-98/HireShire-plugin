@@ -27,6 +27,7 @@ sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py <subcommand
 | resumes already sitting in the workspace | `find-resumes "<workspace>"` |
 | validate + copy their resume in | `install-resume "<file>" "<workspace>"` |
 | the same, into one country's own folder | `install-resume "<file>" "<workspace>" --country "India"` |
+| the same, for one kind of job | `install-resume "<file>" "<workspace>" --category "AI Engineer"` (and `--country`) |
 | read the resume, to draft target roles | `resume-text "<file>"` |
 | see a phase's current settings | `get <phase>` |
 | see a phase's editable keys and what they mean | `field-docs <phase>` |
@@ -175,7 +176,7 @@ rather than one call per question:
 | `scraper` | `location_filter`, `exclude_companies`, `max_age_hours`, `enabled_platforms`, `poll_interval_hours`, `workspace_dir` |
 | `matcher` | `threshold`, `provider`, `model`, `effort`, `skip_llm`, `resume_path`, `search_profile_path`, `include_keywords`, `exclude_keywords` |
 | `funnel` | `targets`, `top_k`, `rerank_min_score` |
-| `applier` | `enable_applier`, `provider`, `model`, `effort`, `resume_path`, `resume_by_country`, `first_name`, `last_name`, `email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `postal_code`, `street_address`, `education`, `work_authorized`, `requires_sponsorship`, `willing_to_relocate`, `gender`, `race_ethnicity`, `disability`, `veteran_status`, `standing_answers`, `max_per_company`, `company_window_hours` |
+| `applier` | `enable_applier`, `provider`, `model`, `effort`, `resume_path`, `resume_by_country`, `resume_profiles`, `first_name`, `last_name`, `email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `postal_code`, `street_address`, `education`, `work_authorized`, `requires_sponsorship`, `willing_to_relocate`, `gender`, `race_ethnicity`, `disability`, `veteran_status`, `standing_answers`, `max_per_company`, `company_window_hours` |
 
 So it is `set matcher --json '{"exclude_keywords": [...]}'` — **not**
 `'{"title_filter": {"exclude_keywords": [...]}}'`, which is rejected.
@@ -741,6 +742,35 @@ Four things that trip people up:
     country folder is no longer used, and they can update a resume later by replacing the
     file in its folder.
 
+    **A resume per kind of job, optional.** Ask once, with `AskUserQuestion`: "Use a
+    different resume for different kinds of jobs?" Options: **No, one resume
+    (recommended)** and **Yes**. For no, write `"resume_profiles": []` in the call below,
+    so an earlier answer does not linger.
+
+    For yes, propose up to three categories from the `targets` drafted in question 6, each
+    with the title words that decide it, and let them edit both. The words match whole
+    words in a job's title, so check each one the way question 6 checks exclusions. The
+    most general category needs no entry: a job no category matches gets the main resume.
+    Order matters, because the first match wins. Put the category whose words are most
+    specific first ("solutions engineer" before "ai").
+
+    Then ask for a PDF per category, and per category **and** country if they gave
+    country resumes above, and install each one:
+
+    ```bash
+    sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
+        install-resume "<their path>" "<workspace>" --category "AI Engineer" --country "India"
+    ```
+
+    Drop `--country` when their main resume serves several countries, and otherwise use
+    the country question 1's resume is for. Write the printed paths as
+    `"resume_profiles": [{"name": "AI Engineer", "titles": ["ai", "machine learning"],
+    "resume_path": "<printed path>", "by_country": {"India": "<printed path>"}}]`, with
+    `by_country` holding only the countries that also appear in `resume_by_country`.
+
+    Tell them two things: a category with no PDF for a job's country uses that country's
+    main resume, and jobs are still scored against the main resume alone.
+
     **Education and graduation dates, read off the resume and confirmed.** List every
     degree the resume shows, one per line: school, degree, field, graduation month and
     year. For example:
@@ -892,7 +922,7 @@ Four things that trip people up:
 
     ```bash
     sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
-        set applier --json '{"enable_applier": true, "provider": "claude_code", "first_name": "...", "last_name": "...", "email": "...", "phone": "...", "linkedin_url": "...", "github_url": "...", "portfolio_url": "...", "postal_code": "02139", "street_address": "", "resume_by_country": {}, "education": [{"school": "...", "degree": "B.S.", "field": "Computer Science", "graduation": "2024-05"}], "work_authorized": true, "requires_sponsorship": false, "willing_to_relocate": false, "gender": "decline", "race_ethnicity": "decline", "disability": "decline", "veteran_status": "decline", "standing_answers": {}, "max_per_company": 2, "company_window_hours": 72}'
+        set applier --json '{"enable_applier": true, "provider": "claude_code", "first_name": "...", "last_name": "...", "email": "...", "phone": "...", "linkedin_url": "...", "github_url": "...", "portfolio_url": "...", "postal_code": "02139", "street_address": "", "resume_by_country": {}, "resume_profiles": [], "education": [{"school": "...", "degree": "B.S.", "field": "Computer Science", "graduation": "2024-05"}], "work_authorized": true, "requires_sponsorship": false, "willing_to_relocate": false, "gender": "decline", "race_ethnicity": "decline", "disability": "decline", "veteran_status": "decline", "standing_answers": {}, "max_per_company": 2, "company_window_hours": 72}'
     ```
 
     Tell them what the applier does with the rest, in two sentences: essay questions

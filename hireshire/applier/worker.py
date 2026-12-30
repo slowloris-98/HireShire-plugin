@@ -68,6 +68,7 @@ from hireshire.applier.config import ApplierSettings
 from hireshire.applier.sessions import ApplySession, UnreadableResult, make_session
 from hireshire.direct.locations import infer_country
 from hireshire.matcher.resume import extract_resume_text
+from hireshire.matcher.title_filter import title_matches
 from hireshire.storage.db import Database, get_db
 
 logger = logging.getLogger(__name__)
@@ -283,6 +284,56 @@ def _job_country(location: str) -> str | None:
     """The one country a job's location names, or None for no country or several."""
     named = {infer_country(part) for part in re.split(r"[|;/]", location)} - {None}
     return named.pop() if len(named) == 1 else None
+
+
+@dataclass(frozen=True)
+class Resume:
+    """One PDF a job may be sent with, and what the session needs to know about it."""
+
+    path: Path
+    text: str
+    label: str = "main"
+    #: Set when it is one country's own, so the main resume's address is not sent with it.
+    country: str | None = None
+    #: The titles this one is for; empty for the main resume and its country versions.
+    titles: tuple[str, ...] = ()
+
+
+def load_resumes(settings: ApplierSettings, main: Path, main_text: str) -> list[Resume]:
+    """Every resume the settings name, category ones first, in the order they are tried.
+
+    Raises `ValueError` naming the first unreadable one. The caller applies to nothing
+    then: an application sent with the wrong resume stays sent.
+    """
+    def read(raw: str, label: str, country: str | None, titles: tuple[str, ...]) -> Resume:
+        path = paths.resolve_data(raw)
+        try:
+            return Resume(path, extract_resume_text(path), label, country, titles)
+        except Exception as exc:  # noqa: BLE001 - pdfplumber raises its own types
+            raise ValueError(f"the resume for {label} is unusable ({exc})") from exc
+
+    found = []
+    for p in settings.resume_profiles:
+        titles = tuple(p.titles)
+        found += [read(raw, f"{p.name} / {c}", c, titles) for c, raw in p.by_country.items()]
+        found.append(read(p.resume_path, p.name, None, titles))
+    found += [read(raw, c, c, ()) for c, raw in settings.resume_by_country.items()]
+    return [*found, Resume(main, main_text)]
+
+
+def pick_resume(resumes: list[Resume], settings: ApplierSettings, title: str,
+                location: str) -> Resume:
+    """The resume for one job: its category from the title, then the job's country.
+
+    The country matters more. A category with no file for a country that has its own main
+    resume gives way to that one, because the header must not name the wrong country.
+    """
+    country = _job_country(location)
+    category = next((tuple(p.titles) for p in settings.resume_profiles
+                     if title_matches(title.lower(), p.titles)), ())
+    by_key = {(r.titles, r.country): r for r in reversed(resumes)}
+    return (by_key.get((category, country)) or by_key.get(((), country) if country else None)
+            or by_key.get((category, None)) or resumes[-1])
 
 
 def _safe_name(raw: str) -> str:
@@ -595,16 +646,12 @@ async def run_apply_worker(
             dirs = session_dirs(resume_path, run_dir)
         except OSError as exc:
             blocked = f"could not prepare the apply directory ({exc})"
-    # Country -> its resume and that resume's text. An unreadable one blocks the sweep
-    # instead of falling back: an application sent with the wrong resume stays sent.
-    country_resumes: dict[str, tuple[Path, str]] = {}
-    for country, raw_path in ({} if blocked else settings.resume_by_country).items():
-        path = paths.resolve_data(raw_path)
+    resumes: list[Resume] = []
+    if not blocked:
         try:
-            country_resumes[country] = (path, extract_resume_text(path))
-        except Exception as exc:  # noqa: BLE001 - pdfplumber raises its own types
-            blocked = f"the resume for {country} is unusable ({exc})"
-            break
+            resumes = load_resumes(settings, resume_path, resume_text)
+        except ValueError as exc:
+            blocked = str(exc)
     if not blocked:
         try:
             session = make_session(settings)
@@ -623,7 +670,7 @@ async def run_apply_worker(
         # switched back — run a whole sweep with nobody able to tell.
         logger.info("Applier: driving the browser with %s", session.label)
 
-    async def keep_trace(job: dict, from_backlog: bool, started: str, resume: Path,
+    async def keep_trace(job: dict, from_backlog: bool, started: str, resume: str,
                          captured: list[bytes], status: str, error: str | None) -> None:
         """Save what a session did. Never raises: the outcome matters, this is a record."""
         try:
@@ -634,7 +681,7 @@ async def run_apply_worker(
                 "started_at": started, "ended_at": datetime.now(timezone.utc).isoformat(),
                 "source": "backlog" if from_backlog else "sweep",
                 "provider": settings.provider or "claude_code",
-                "resume": str(resume), "status": status, "error": error,
+                "resume": resume, "status": status, "error": error,
             }, kept["steps"])
         except Exception:  # noqa: BLE001
             logger.warning("Could not keep the session trace for %s", job.get("job_id"),
@@ -705,26 +752,27 @@ async def run_apply_worker(
         # browser can still hold a file, and tidying up is never worth a job.
         try:
             try:
-                own = country_resumes.get(_job_country(job.get("location") or ""))
-                pdf, text = own or (resume_path, resume_text)
+                resume = pick_resume(resumes, settings, title, job.get("location") or "")
+                sent = f"{resume.label}: {resume.path}"
                 # Per job, not `dirs`: a same-named resume copied in for an earlier job
                 # would otherwise be the one uploaded.
-                job_dirs = session_dirs(pdf, run_dir)
+                job_dirs = session_dirs(resume.path, run_dir)
                 # The stored address goes with the main resume, not a country's own.
-                job_settings = settings if own is None else settings.model_copy(
+                job_settings = settings if resume.country is None else settings.model_copy(
                     update={"postal_code": "", "street_address": ""})
                 # The resume tuner's PDF for this job, when it made one; same out_dir.
-                # Its header is the main resume's, so a country's own resume wins.
+                # Built from the main resume, so a country's or a category's own wins.
                 tailored = Path(job.get("resume_pdf") or "")
-                if own is None and job.get("resume_pdf") and tailored.is_file():
+                if resume.label == "main" and job.get("resume_pdf") and tailored.is_file():
                     try:
                         job_dirs = session_dirs(tailored, run_dir)
-                        pdf = tailored
+                        sent = f"tailored: {tailored}"
                     except OSError as exc:
                         logger.warning("Tailored resume unusable, using the original: %s", exc)
-                outcome = await apply_one(job, job_settings, job_dirs, text, session, captured)
+                outcome = await apply_one(job, job_settings, job_dirs, resume.text, session,
+                                          captured)
             except ApplyLaunchError as exc:
-                await keep_trace(job, from_backlog, started, pdf, captured, "deferred", str(exc))
+                await keep_trace(job, from_backlog, started, sent, captured, "deferred", str(exc))
                 stats["deferred"] += 1
                 state["consecutive"] += 1
                 logger.warning(
@@ -794,7 +842,7 @@ async def run_apply_worker(
                 logger.info("Applied (%s): %s — %s%s", outcome.status, company, title,
                             f" — {outcome.error}" if outcome.error else "")
             # After the outcome is written, so nothing here can cost an application.
-            await keep_trace(job, from_backlog, started, pdf, captured, outcome.status,
+            await keep_trace(job, from_backlog, started, sent, captured, outcome.status,
                              outcome.error)
         finally:
             scratch = scratch_dir(dirs, job)

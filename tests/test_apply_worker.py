@@ -1844,3 +1844,79 @@ def test_passwords_never_survive_a_trace():
     steps = [{"tool": "browser_fill_form", "input": {"fields": [
         {"name": "Password", "value": "hunter2!"}]}}, {"say": "I typed hunter2! there"}]
     assert "hunter2!" not in json.dumps(worker.trace.redact(steps, ["hunter2!", ""]))
+
+
+# --- a resume per kind of job ----------------------------------------------------
+
+@pytest.fixture
+def categories(tmp_path, monkeypatch):
+    """Main (US), a main one for India, AI for both, and Customer with no India file."""
+    def pdf(name: str) -> str:
+        path = tmp_path / name / "resume.pdf"       # one filename for all, as setup keeps it
+        path.parent.mkdir()
+        path.write_bytes(name.encode())
+        return str(path)
+
+    monkeypatch.setattr(worker, "extract_resume_text", lambda p: f"TEXT {Path(p).parent.name}")
+    return _settings(
+        tmp_path, resume_by_country={"India": pdf("main-in")}, postal_code="95126",
+        resume_profiles=[
+            {"name": "Customer", "titles": ["solutions engineer", "gtm"],
+             "resume_path": pdf("cust")},
+            {"name": "AI", "titles": ["ai", "machine learning"], "resume_path": pdf("ai"),
+             "by_country": {"India": pdf("ai-in")}},
+        ])
+
+
+@pytest.mark.parametrize("title, location, sent", [
+    ("AI Engineer", "Austin, TX", "ai"),
+    ("AI Engineer", "Pune, India", "ai-in"),
+    ("AI Engineer", "Remote", "ai"),
+    ("Solutions Engineer, AI", "Austin, TX", "cust"),       # first match wins
+    ("Solutions Engineer", "Pune, India", "main-in"),       # the country matters more
+    ("Backend Engineer", "Austin, TX", "main"),
+    ("Backend Engineer", "Pune, India", "main-in"),
+    ("Email Engineer", "Austin, TX", "main"),               # "ai" is a word, not letters
+])
+def test_the_title_picks_the_category_and_the_location_the_country(
+        tmp_path, launcher, categories, monkeypatch, title, location, sent):
+    calls, _, _ = launcher
+    seen: list[bytes] = []
+    real = worker.apply_one
+
+    async def spy(job, settings, dirs, *rest):
+        seen.append(dirs.resume_path.read_bytes())
+        return await real(job, settings, dirs, *rest)
+    monkeypatch.setattr(worker, "apply_one", spy)
+    _run(tmp_path, [dict(_job("j1"), title=title, location=location)], settings=categories)
+
+    assert seen == [b"%PDF-1.4" if sent == "main" else sent.encode()]
+    prompt = calls[0]["proc"].sent.decode("utf-8")
+    assert ("RESUME TEXT" if sent == "main" else f"TEXT {sent}\n") in prompt
+    # The stored ZIP belongs with the user's home country's resumes.
+    assert _inputs(calls[0])["applicant"]["postal_code"] == ("" if sent.endswith("-in") else "95126")
+
+
+def test_a_category_resume_beats_a_tailored_one(tmp_path, launcher, categories):
+    calls, _, _ = launcher
+    tailored = tmp_path / "tailored.pdf"
+    tailored.write_bytes(b"tailored")
+    _, db = _run(tmp_path, [dict(_job("j1"), title="AI Engineer", resume_pdf=str(tailored))],
+                 settings=categories)
+    assert Path(_inputs(calls[0])["resume_path"]).name == "resume.pdf"
+    (row,) = db.load_apply_sessions(job_id="j1")
+    assert row["resume"].startswith("AI: ")
+
+
+def test_an_unreadable_category_resume_applies_to_nothing(tmp_path, launcher):
+    calls, _, _ = launcher
+    settings = _settings(tmp_path, resume_profiles=[
+        {"name": "AI", "titles": ["ai"], "resume_path": str(tmp_path / "no.pdf")}])
+    stats, db = _run(tmp_path, [_job("j1")], settings=settings)
+    assert calls == [] and _statuses(db) == {} and stats["deferred"] == 1
+
+
+def test_a_category_with_an_unknown_country_or_no_titles_is_refused(tmp_path):
+    for bad in ({"titles": ["ai"], "by_country": {"Indai": "x.pdf"}}, {"titles": []}):
+        with pytest.raises(ValueError):
+            _settings(tmp_path, resume_profiles=[{"name": "AI", "resume_path": "a.pdf", **bad}])

@@ -6,6 +6,7 @@ folder they created, opened Claude Code in, and expect to find their search in.
 
     <workspace>/resume/original/<resume>.pdf
     <workspace>/resume/<country>/<resume>.pdf      only with a resume per country
+    <workspace>/resume/<country>/<category>/<resume>.pdf      and one per kind of job
     <workspace>/hireshire_run_results/<YYYY-MM-DD>/<stamp>/<stamp>_results.csv
 
 Everything here runs at setup time only. The absolute path is written to
@@ -19,6 +20,7 @@ self-contained: one directory to back up, move or delete.
 from __future__ import annotations
 
 import filecmp
+import re
 import shutil
 from pathlib import Path
 
@@ -40,8 +42,15 @@ def _clean(value: str | Path) -> Path:
     return Path(str(value).strip().strip('"').strip("'")).expanduser()
 
 
-def _resume_dir(workspace: str | Path, country: str | None = None) -> Path:
-    """``resume/original/``, or the country's own folder, so names never collide."""
+def _resume_dir(workspace: str | Path, country: str | None = None,
+                category: str | None = None) -> Path:
+    """``resume/original/``, or the country's own folder, so names never collide. A
+    category gets a folder inside either one."""
+    if category is not None:
+        folder = re.sub(r"[^a-z0-9]+", "-", category.lower()).strip("-")
+        if not folder:
+            raise WorkspaceError(f"{category!r} has no letters or digits to name a folder with")
+        return _resume_dir(workspace, country) / folder
     if country is None:
         return _clean(workspace) / paths.RESUME_SUBDIR
     if country not in BY_NAME:
@@ -88,7 +97,8 @@ def init_workspace(path: str | Path) -> Path:
 
 
 def find_resumes(workspace: str | Path) -> list[Path]:
-    """PDFs already in ``resume/original/`` or a country's folder, newest first.
+    """PDFs already in ``resume/original/`` or a country's folder, newest first. A
+    category's own folder is left out: this looks for the main resume.
 
     The documented flow is: make a folder, drop the resume in, launch. When the
     user has done that, setup should recognise it rather than ask for a path.
@@ -98,9 +108,9 @@ def find_resumes(workspace: str | Path) -> list[Path]:
 
 
 def install_resume(src: str | Path, workspace: str | Path,
-                   country: str | None = None) -> Path:
+                   country: str | None = None, category: str | None = None) -> Path:
     """Validate ``src``, copy it into ``<workspace>/resume/original/`` (or the
-    ``country``'s own folder), return the copy's absolute path.
+    ``country``'s or ``category``'s own folder), return the copy's absolute path.
 
     That returned path — not the one the user typed — is what belongs in
     ``matcher.resume_path`` and ``applier.resume_path``.
@@ -112,7 +122,7 @@ def install_resume(src: str | Path, workspace: str | Path,
     # they can still pick a different file — not three minutes into the first sweep.
     extract_resume_text(src)          # FileNotFoundError / ValueError propagate as-is
 
-    dest_dir = _resume_dir(workspace, country).resolve()
+    dest_dir = _resume_dir(workspace, country, category).resolve()
     dest_dir.mkdir(parents=True, exist_ok=True)
 
     if src.parent == dest_dir:

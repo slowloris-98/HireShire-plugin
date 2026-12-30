@@ -177,3 +177,17 @@ def test_find_resumes_sees_country_folders_but_not_tailored_ones(tmp_path):
     india = _pdf(ws / "resume" / "india" / "cv.pdf")
     _pdf(ws / "resume" / "tailored" / "acme.pdf")
     assert workspace.find_resumes(ws) == [india]
+
+
+def test_a_category_gets_its_own_folder_inside_the_country(tmp_path, monkeypatch):
+    """One filename for every version, so an employer never sees which category it is."""
+    monkeypatch.setattr(workspace, "extract_resume_text", lambda p: "text")
+    src = tmp_path / "in" / "Ada_Resume.pdf"
+    src.parent.mkdir()
+    ws = tmp_path / "ws"
+    src.write_bytes(b"ai")
+    dest = workspace.install_resume(src, ws, "India", "AI / ML Engineer")
+    assert dest == (ws / "resume" / "india" / "ai-ml-engineer" / "Ada_Resume.pdf").resolve()
+    assert dest not in workspace.find_resumes(ws)
+    with pytest.raises(workspace.WorkspaceError):
+        workspace.install_resume(src, ws, category="../..")

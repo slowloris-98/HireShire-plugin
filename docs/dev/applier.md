@@ -166,6 +166,14 @@ Four things about the applier that are easy to break:
   resume's. An unreadable country resume is **`blocked`**, never a fallback: a paused sweep
   is retried from the backlog, while an application sent with the wrong resume stays sent.
   `_unapplied` returns `location` for this, or a backlog job would get the main resume.
+- **A kind of job can have its own resume too, off by default.** `resume_profiles` is tried
+  in order and the first whose words match the title wins (`title_matches`, the title
+  filter's own rule); then `_job_country` picks the file. No match is the main resume, so
+  the most general category is never listed. A category with no file for a country that
+  has its own main resume gives way to that one: a header naming the wrong country costs
+  more than a less pointed summary. Same blocking rule, same address rule, and it beats a
+  tuned PDF, which is built from the main resume. Scoring still reads
+  `matcher.resume_path` alone.
 - **Ambiguous endings are recorded, deliberately.** A timeout or an unreadable result
   may come after the submit click, so it is written as an `error` telling the user to
   check. Retrying it would risk a second application to the same employer, which is
