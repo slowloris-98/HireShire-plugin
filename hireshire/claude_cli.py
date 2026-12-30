@@ -138,6 +138,21 @@ def exit_detail(out: str, stderr: bytes) -> str:
     ) or "(no output)"
 
 
+def result_event(raw: str) -> str:
+    """The `result` line of a `--output-format stream-json` run: the same envelope
+    `--output-format json` prints alone. Without one, the end of the stream, which is
+    where a run that died says why.
+    """
+    for line in reversed(raw.splitlines()):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "result":
+            return line
+    return raw[-500:]
+
+
 def envelope_failure(raw: str) -> str | None:
     """Why a `--output-format json` call failed, in the CLI's own words.
 

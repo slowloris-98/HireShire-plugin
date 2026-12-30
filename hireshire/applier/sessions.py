@@ -78,6 +78,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from hireshire import claude_cli, codex_cli, paths
+from hireshire.applier import trace
 from hireshire.applier.config import ApplierSettings
 
 
@@ -120,6 +121,10 @@ class ApplySession:
     def exit_detail(self, stdout: bytes, stderr: bytes, returncode: int | None) -> str:
         raise NotImplementedError
 
+    def trace(self, stdout: bytes) -> dict:
+        """What the session did, from however much of its stream arrived."""
+        raise NotImplementedError
+
 
 class ClaudeApplySession(ApplySession):
     """`claude -p`, on the user's Claude subscription. The default and the original.
@@ -128,7 +133,10 @@ class ClaudeApplySession(ApplySession):
     but the SKILL.md it was split out of opened with `---`, which the CLI parsed as an
     option and failed every apply phase with. stdin also has no length limit and keeps
     the resume off the process table. `--no-session-persistence` for the scorer's
-    reason: one transcript and one billed title per job, for nothing.
+    reason: one transcript and one billed title per job, for nothing. The event stream
+    (`stream-json`, which needs `--verbose`) is what `trace` keeps instead: its last
+    `result` line is the envelope `json` prints alone, and a session that times out has
+    already sent everything up to that moment.
 
     The session brings its own browser server. A `claude -p` the engine starts is not
     guaranteed to load the plugin, and measured on a dev machine it did not: the
@@ -163,7 +171,7 @@ class ClaudeApplySession(ApplySession):
             "--no-session-persistence",
             "--mcp-config", worker._mcp_config(scratch),
             "--strict-mcp-config",
-            "--output-format", "json",
+            "--output-format", "stream-json", "--verbose",
             "--json-schema", json.dumps(worker.ApplyOutcome.model_json_schema()),
         ]
 
@@ -173,7 +181,7 @@ class ClaudeApplySession(ApplySession):
     def parse(self, stdout: bytes):
         from hireshire.applier.worker import ApplyOutcome
 
-        raw = stdout.decode(errors="replace")
+        raw = claude_cli.result_event(stdout.decode(errors="replace"))
         try:
             return ApplyOutcome.model_validate(
                 claude_cli.unwrap_envelope(json.loads(raw))
@@ -186,11 +194,14 @@ class ClaudeApplySession(ApplySession):
         # place of the raw stream it came from. Reading those by name is what fixed the
         # night of nine `exited 1` deferrals that logged their token counts and nothing
         # else — `envelope_failure` carries the argument.
-        out = stdout.decode(errors="replace")
+        out = claude_cli.result_event(stdout.decode(errors="replace"))
         return (
             f"claude CLI exited {claude_cli.describe_exit(returncode)}: "
             f"{claude_cli.exit_detail(claude_cli.envelope_failure(out) or out, stderr)}"
         )
+
+    def trace(self, stdout: bytes) -> dict:
+        return trace.claude(stdout)
 
 
 class CodexApplySession(ApplySession):
@@ -282,9 +293,7 @@ class CodexApplySession(ApplySession):
     def parse(self, stdout: bytes):
         from hireshire.applier.worker import ApplyOutcome
 
-        # `usage` is deliberately dropped: the applier has no `UsageTally` to meter it
-        # into, unlike the judge. Reading it and discarding it would look like an
-        # oversight, so this says it is not one.
+        # `usage` is dropped here because `trace` reads it for the session's row.
         answer, _usage, error = codex_cli.parse_events(stdout)
         if answer is None:
             # A failed turn with no answer is UNREADABLE, not a launch failure — and
@@ -305,6 +314,9 @@ class CodexApplySession(ApplySession):
             stdout.decode(errors="replace")[:500], stderr
         )
         return f"codex CLI exited {returncode}: {detail}"
+
+    def trace(self, stdout: bytes) -> dict:
+        return trace.codex(stdout, self._settings.model)
 
 
 _SESSIONS: dict[str, type[ApplySession]] = {

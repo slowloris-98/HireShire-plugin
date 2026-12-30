@@ -376,6 +376,11 @@ PHASE_SPECS: dict[str, PhaseSpec] = {
                 "Self-identified veteran status for EEO questions.",
                 options=answer_options(VeteranStatus),
             ),
+            "standing_answers": FieldSpec(
+                ("settings", "standing_answers"), "str_map",
+                "Question or fact -> the user's own answer, for what the resume cannot "
+                "settle (target pay per country, start date, non-compete). Never inferred.",
+            ),
             "generate_cover_letter": FieldSpec(
                 ("settings", "generate_cover_letter"), "bool",
                 "Write a cover letter when the form asks for one.",

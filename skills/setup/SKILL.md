@@ -32,6 +32,7 @@ sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py <subcommand
 | see a phase's editable keys and what they mean | `field-docs <phase>` |
 | write settings | `set <phase> --json '{...}'` |
 | write the search profile | `write-profile --text "..."` |
+| save answers the user wrote themselves | `write-voice --text "..."` |
 | pull the models | `warm-models` |
 
 **Never write Python to a file and run it.** That is what this skill used to do, and
@@ -174,7 +175,7 @@ rather than one call per question:
 | `scraper` | `location_filter`, `exclude_companies`, `max_age_hours`, `enabled_platforms`, `poll_interval_hours`, `workspace_dir` |
 | `matcher` | `threshold`, `provider`, `model`, `effort`, `skip_llm`, `resume_path`, `search_profile_path`, `include_keywords`, `exclude_keywords` |
 | `funnel` | `targets`, `top_k`, `rerank_min_score` |
-| `applier` | `enable_applier`, `provider`, `model`, `effort`, `resume_path`, `resume_by_country`, `first_name`, `last_name`, `email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `postal_code`, `street_address`, `education`, `work_authorized`, `requires_sponsorship`, `willing_to_relocate`, `gender`, `race_ethnicity`, `disability`, `veteran_status`, `max_per_company`, `company_window_hours` |
+| `applier` | `enable_applier`, `provider`, `model`, `effort`, `resume_path`, `resume_by_country`, `first_name`, `last_name`, `email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `postal_code`, `street_address`, `education`, `work_authorized`, `requires_sponsorship`, `willing_to_relocate`, `gender`, `race_ethnicity`, `disability`, `veteran_status`, `standing_answers`, `max_per_company`, `company_window_hours` |
 
 So it is `set matcher --json '{"exclude_keywords": [...]}'` — **not**
 `'{"title_filter": {"exclude_keywords": [...]}}'`, which is rejected.
@@ -790,6 +791,45 @@ Four things that trip people up:
     `native_hawaiian_pacific_islander`, two or more races → `two_or_more`, prefer not to
     say → `decline`. If what they type fits none of these, write `decline`.
 
+    **Facts a resume cannot settle → `standing_answers`.** Forms stop on these when
+    nobody has answered them. Read what the resume already shows, then ask for the rest
+    in **one free-text message**, saying that any of it can be skipped and that a skipped
+    one leaves a form that requires it under Needs Attention:
+
+    > A few facts forms ask for. Answer what applies, skip the rest:
+    > 1. Work status in each country you're applying in (citizen, visa and until when)
+    > 2. Any non-compete, relatives at companies you'd apply to, government role, or
+    >    criminal record a form should know about
+    > 3. Target pay per country
+    > 4. Earliest start date
+    > 5. City, phone and address in each country, if you have more than one
+    > 6. GPA, driver's licence, years with your main skills, largest data volume handled
+
+    Store what they give as short entries, `{"<fact>": "<their answer>"}`, naming the
+    country in the key where it matters: `{"Target pay (India)": "40 LPA", "Work status
+    (United States)": "F-1 OPT until Aug 2027", "Non-compete": "None"}`. Their words
+    only. Never fill one in from the resume without showing them, and leave a skipped
+    fact out rather than writing a guess or "N/A". On a re-run, start from the entries
+    `get applier` shows and write the whole map back, because this key is replaced whole.
+
+    **Their own voice, optional.** Written answers sound like a person when there is a
+    person to sound like. Ask:
+
+    > Paste two to four answers you wrote yourself on past applications, typos and all.
+    > Or give me rough notes: a hard decision you made, something that went wrong and
+    > what you learnt, and what you want to work on next.
+
+    Save what they send **word for word**, and never fix, shorten or improve it:
+
+    ```bash
+    sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
+        write-voice --text "<their words, unchanged>"
+    ```
+
+    Escape any `"`, `$` or backtick in their words, so the shell passes them through as
+    typed. It replaces the earlier file, so on a re-run ask whether they want to change it and
+    skip the command if not. If they have nothing to give, move on.
+
     **The company limit, as one more `AskUserQuestion` call.** Ask:
 
     > How many applications may go to one company? Employers notice a flood of
@@ -852,12 +892,12 @@ Four things that trip people up:
 
     ```bash
     sh "${CLAUDE_PLUGIN_ROOT}/scripts/hireshire.sh" scripts/setup_cli.py \
-        set applier --json '{"enable_applier": true, "provider": "claude_code", "first_name": "...", "last_name": "...", "email": "...", "phone": "...", "linkedin_url": "...", "github_url": "...", "portfolio_url": "...", "postal_code": "02139", "street_address": "", "resume_by_country": {}, "education": [{"school": "...", "degree": "B.S.", "field": "Computer Science", "graduation": "2024-05"}], "work_authorized": true, "requires_sponsorship": false, "willing_to_relocate": false, "gender": "decline", "race_ethnicity": "decline", "disability": "decline", "veteran_status": "decline", "max_per_company": 2, "company_window_hours": 72}'
+        set applier --json '{"enable_applier": true, "provider": "claude_code", "first_name": "...", "last_name": "...", "email": "...", "phone": "...", "linkedin_url": "...", "github_url": "...", "portfolio_url": "...", "postal_code": "02139", "street_address": "", "resume_by_country": {}, "education": [{"school": "...", "degree": "B.S.", "field": "Computer Science", "graduation": "2024-05"}], "work_authorized": true, "requires_sponsorship": false, "willing_to_relocate": false, "gender": "decline", "race_ethnicity": "decline", "disability": "decline", "veteran_status": "decline", "standing_answers": {}, "max_per_company": 2, "company_window_hours": 72}'
     ```
 
     Tell them what the applier does with the rest, in two sentences: essay questions
-    ("why do you want to work here?") are written from their resume and the job
-    description; a question about a tool the resume does not show is answered **yes**,
+    ("why do you want to work here?") are written from their resume, the job
+    description and any answers of their own they gave you; a question about a tool the resume does not show is answered **yes**,
     citing the closest tool it does show. Anything it still cannot answer lands under
     **Needs Attention** on the dashboard, with the reason.
 

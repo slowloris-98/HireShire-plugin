@@ -62,4 +62,8 @@ settings:
   disability: ""          # yes | no | decline
   veteran_status: ""      # protected_veteran | not_protected_veteran | decline
 
+  # Your own answers to questions a resume cannot settle, asked once at setup, e.g.
+  # {"Target pay (United States)": "150000 USD", "Start date": "Two weeks after an offer"}
+  standing_answers: {}
+
   generate_cover_letter: false

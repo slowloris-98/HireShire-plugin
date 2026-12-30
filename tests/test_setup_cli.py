@@ -190,3 +190,22 @@ def test_every_subcommand_is_one_the_guard_will_approve():
 
 def test_the_declared_subcommands_are_the_ones_that_are_implemented():
     assert set(setup_cli.SUBCOMMANDS) == set(setup_cli.HANDLERS)
+
+
+def test_write_voice_keeps_the_users_words_exactly(data_dir, capsys):
+    """Typos included: it is read for tone, and tidying it would erase the person."""
+    text = "I learnt it the hard way by burning my pocket. Evalaution matters."
+    assert setup_cli.main(["write-voice", "--text", text]) == 0
+    dest = data_dir / paths.VOICE_FILENAME
+    assert dest.read_text(encoding="utf-8").strip() == text
+    assert setup_cli.main(["write-voice", "--text", " "]) == 1
+
+
+def test_standing_answers_round_trip(data_dir, capsys):
+    setup_cli.main(["install-config"])
+    facts = {"GPA": "3.9", "Non-compete": "no"}
+    assert setup_cli.main(["set", "applier", "--json",
+                           json.dumps({"standing_answers": facts})]) == 0
+    capsys.readouterr()
+    setup_cli.main(["get", "applier"])
+    assert json.loads(capsys.readouterr().out)["standing_answers"] == facts

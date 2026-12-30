@@ -74,6 +74,9 @@ CODEX_DIR = DATA / "codex"
 # that reasoning. Run folders made before the day layout stay where they are, at
 # the results root; `run_dir_for` is what keeps addressing them.
 RUN_RESULTS_DIRNAME = "hireshire_run_results"
+
+#: Under DATA: the user's own answers and stories, word for word. Optional.
+VOICE_FILENAME = "voice.md"
 RESUME_SUBDIR = Path("resume") / "original"
 TAILORED_SUBDIR = Path("resume") / "tailored"  # the resume tuner's PDFs
 # Inside one run's folder, beside its CSV, JSON and dashboard: the applier's

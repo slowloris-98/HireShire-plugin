@@ -63,7 +63,7 @@ from typing import Callable, Literal, Optional
 from pydantic import BaseModel
 
 from hireshire import claude_cli, codex_cli, paths
-from hireshire.applier import limits, reasons
+from hireshire.applier import limits, reasons, trace
 from hireshire.applier.config import ApplierSettings
 from hireshire.applier.sessions import ApplySession, UnreadableResult, make_session
 from hireshire.direct.locations import infer_country
@@ -83,6 +83,9 @@ TOOL_PREFIX_TOKEN = "{{TOOL_PREFIX}}"
 #: sweep. A missing Playwright MCP server or a logged-out CLI fails every job the same
 #: way; there is nothing to learn from the fourth attempt.
 BREAKER_LIMIT = 3
+
+#: How long a killed session gets to hand over the output it had already written.
+_DRAIN_S = 10.0
 
 #: Why an excluded employer never becomes an application. Recorded as the `error` of
 #: an `excluded` row and printed verbatim under the overview's Needs Attention
@@ -346,6 +349,18 @@ def _screenshot_name(job: dict) -> str:
     return _safe_name(raw) + ".png"
 
 
+VOICE_INTRO = """
+## The applicant's own writing
+
+Real answers and notes by the applicant, word for word. Read them for how this person
+thinks and sounds: what they notice first, what they have opinions on, what they admit.
+Write as they would on a good day. A true story here may be used where it fits. Never
+reuse a sentence or a joke from it, never copy its typos, and where it disagrees with the
+resume text above, the resume is right.
+
+"""
+
+
 def build_prompt(job: dict, settings: ApplierSettings, dirs: SessionDirs,
                  resume_text: str, tool_prefix: str = "") -> str:
     """The shared per-job instructions, plus this job's inputs and how to finish.
@@ -377,6 +392,7 @@ def build_prompt(job: dict, settings: ApplierSettings, dirs: SessionDirs,
             "work_authorized": settings.work_authorized,
             "requires_sponsorship": settings.requires_sponsorship,
             "willing_to_relocate": settings.willing_to_relocate,
+            "standing_answers": settings.standing_answers,
             "self_identification": {
                 "gender": settings.gender,
                 "race_ethnicity": settings.race_ethnicity,
@@ -395,6 +411,10 @@ def build_prompt(job: dict, settings: ApplierSettings, dirs: SessionDirs,
         # The model has no clock: degree status ("pursuing" vs "completed") is read against this.
         "today": date.today().isoformat(),
     }
+    try:
+        voice = (paths.DATA / paths.VOICE_FILENAME).read_text(encoding="utf-8").strip()
+    except OSError:
+        voice = ""        # optional: setup only writes it when the user gave samples
     return (
         PROMPT_PATH.read_text(encoding="utf-8").replace(TOOL_PREFIX_TOKEN, tool_prefix)
         + "\n\n## How to finish\n\n"
@@ -403,12 +423,17 @@ def build_prompt(job: dict, settings: ApplierSettings, dirs: SessionDirs,
         "result.\n\n"
         "## This job\n\n```json\n" + json.dumps(inputs, indent=2) + "\n```\n\n"
         "## Resume text\n\n" + resume_text + "\n"
+        + (VOICE_INTRO + voice + "\n" if voice else "")
     )
 
 
 async def apply_one(job: dict, settings: ApplierSettings, dirs: SessionDirs,
-                    resume_text: str, session: ApplySession) -> ApplyOutcome:
+                    resume_text: str, session: ApplySession,
+                    captured: list[bytes] | None = None) -> ApplyOutcome:
     """Run one apply session and return what it reported.
+
+    The session's raw output is appended to `captured` however it ends, so the caller
+    can keep a trace of it.
 
     Raises `ApplyLaunchError` when the session never reached a verdict. A timeout or
     an unreadable result is *returned* as an `error` outcome instead, because by then
@@ -444,25 +469,37 @@ async def apply_one(job: dict, settings: ApplierSettings, dirs: SessionDirs,
         raise ApplyLaunchError(f"could not start the apply session: {exc}") from exc
 
     _apply_proc = proc
+    # A task and `asyncio.wait`, not `wait_for`: that one cancels `communicate`, which
+    # throws away everything a timed-out session had printed.
+    talk = asyncio.ensure_future(proc.communicate(prompt.encode("utf-8")))
     try:
-        stdout, stderr = await asyncio.wait_for(
-            proc.communicate(prompt.encode("utf-8")),
-            timeout=settings.apply_timeout_s,
-        )
-    except asyncio.TimeoutError:
+        done, _ = await asyncio.wait({talk}, timeout=settings.apply_timeout_s)
+        timed_out = not done
+        if timed_out:
+            terminate_apply_subprocess()
+            done, _ = await asyncio.wait({talk}, timeout=_DRAIN_S)
+    except asyncio.CancelledError:
+        # The sweep is being torn down. An orphaned session would go on submitting
+        # an application nobody is watching.
         terminate_apply_subprocess()
+        talk.cancel()
+        raise
+    finally:
+        _apply_proc = None
+
+    if not done or (timed_out and talk.exception()):
+        talk.cancel()
+        stdout = stderr = b""
+    else:
+        stdout, stderr = talk.result()
+    if captured is not None:
+        captured.append(stdout)
+    if timed_out:
         return ApplyOutcome(
             status="error",
             # It may have timed out after the submit click, so the label warns.
             error=reasons.SUBMIT_UNCONFIRMED,
         )
-    except asyncio.CancelledError:
-        # The sweep is being torn down. An orphaned session would go on submitting
-        # an application nobody is watching.
-        terminate_apply_subprocess()
-        raise
-    finally:
-        _apply_proc = None
 
     if proc.returncode != 0:
         # A non-zero exit is a DEFERRAL for either CLI: the session never reached a
@@ -586,6 +623,23 @@ async def run_apply_worker(
         # switched back — run a whole sweep with nobody able to tell.
         logger.info("Applier: driving the browser with %s", session.label)
 
+    async def keep_trace(job: dict, from_backlog: bool, started: str, resume: Path,
+                         captured: list[bytes], status: str, error: str | None) -> None:
+        """Save what a session did. Never raises: the outcome matters, this is a record."""
+        try:
+            kept = trace.redact(session.trace(b"".join(captured)), ())
+            await asyncio.to_thread(db.record_apply_session, {
+                **kept,
+                "board_token": job.get("company") or "", "job_id": job["job_id"],
+                "started_at": started, "ended_at": datetime.now(timezone.utc).isoformat(),
+                "source": "backlog" if from_backlog else "sweep",
+                "provider": settings.provider or "claude_code",
+                "resume": str(resume), "status": status, "error": error,
+            }, kept["steps"])
+        except Exception:  # noqa: BLE001
+            logger.warning("Could not keep the session trace for %s", job.get("job_id"),
+                           exc_info=True)
+
     async def handle(job: dict, from_backlog: bool) -> None:
         job_id = job.get("job_id")
         if not job_id or job_id in attempted:
@@ -643,6 +697,8 @@ async def run_apply_worker(
         state["launched"] = True
 
         logger.info("Applying: %s — %s", company, title)
+        started = datetime.now(timezone.utc).isoformat()
+        captured: list[bytes] = []
         # The session's snapshots and console logs are deleted only once it has exited
         # and its outcome is written: it may read them while filling the form, and
         # nothing after that does. `ignore_errors`, because on Windows a just-killed
@@ -663,10 +719,12 @@ async def run_apply_worker(
                 if own is None and job.get("resume_pdf") and tailored.is_file():
                     try:
                         job_dirs = session_dirs(tailored, run_dir)
+                        pdf = tailored
                     except OSError as exc:
                         logger.warning("Tailored resume unusable, using the original: %s", exc)
-                outcome = await apply_one(job, job_settings, job_dirs, text, session)
+                outcome = await apply_one(job, job_settings, job_dirs, text, session, captured)
             except ApplyLaunchError as exc:
+                await keep_trace(job, from_backlog, started, pdf, captured, "deferred", str(exc))
                 stats["deferred"] += 1
                 state["consecutive"] += 1
                 logger.warning(
@@ -735,6 +793,9 @@ async def run_apply_worker(
                 stats[outcome.status] += 1
                 logger.info("Applied (%s): %s — %s%s", outcome.status, company, title,
                             f" — {outcome.error}" if outcome.error else "")
+            # After the outcome is written, so nothing here can cost an application.
+            await keep_trace(job, from_backlog, started, pdf, captured, outcome.status,
+                             outcome.error)
         finally:
             scratch = scratch_dir(dirs, job)
             shutil.rmtree(scratch, ignore_errors=True)

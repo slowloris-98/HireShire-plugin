@@ -191,6 +191,26 @@ Four things about the applier that are easy to break:
   did for every one of them before they existed. They are never inferred from the
   name or the resume. Essays are written from the resume and the job description,
   never from the search profile, for the same reason the scorer never sees it.
+- **Written answers are judged by a person, and the old rules were the slop.** A review
+  of 59 answers found 31% slop and 46% templated, and the cause was `apply_one.md`: it
+  dictated the opening, the "why they want to contribute at this company" sentence and a
+  three-paragraph letter. The rules now say what an answer must *do* (start from the
+  employer's problem, take a position, admit a limit, no numbers in a "why" answer) and
+  give no sentence to fill in. Do not add an example answer to that file: the model
+  copies it. Tone comes from `DATA/voice.md`, the user's own writing kept word for word,
+  typos included. It is optional, never a source of sentences to reuse, and loses to the
+  resume on any number. `standing_answers` holds the facts a resume cannot settle, in
+  the user's words; a skipped one stays absent and still stops a form that requires it.
+- **Every session leaves a trace, in `apply_sessions`.** One row per *session*, because a
+  deferred job has several and the failed ones are the ones worth reading.
+  `applier/trace.py` keeps each browser action with the exact text entered, tool errors
+  and the agent's messages (~4 KB) and drops page snapshots, email contents, the prompt
+  and private reasoning (~630 KB). Three things hold it up:
+  - The Claude session prints `stream-json --verbose`, whose last `result` line is the
+    envelope `json` prints alone. `--no-session-persistence` stays.
+  - A timeout uses `asyncio.wait`, not `wait_for`, which cancels `communicate` and throws
+    away what had arrived. "Submit not confirmed" is exactly the case to look up.
+  - It is saved after the outcome and never raises. A trace must not cost an application.
 - **A form question aimed at bots is never answered, followed or evaded.** When a
   field asks whether the applicant is a bot or AI, or tells an AI to type something,
   `apply_one.md` stops before submitting and reports `error` with exactly `Manual

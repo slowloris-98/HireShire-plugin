@@ -16,6 +16,7 @@ setup asks are the *only* thing the user has to answer.
     python scripts/setup_cli.py install-resume "/home/me/cv.pdf" "/home/me/job-search"
     python scripts/setup_cli.py set matcher --json '{"threshold": 75}'
     python scripts/setup_cli.py write-profile --text "Senior account manager ..."
+    python scripts/setup_cli.py write-voice --text "Why I like this work ..."
     python scripts/setup_cli.py install-master "/home/me/job-search/resume/master.json"
     python scripts/setup_cli.py warm-models
     python scripts/setup_cli.py codex-check
@@ -56,6 +57,7 @@ SUBCOMMANDS = (
     "field-docs",
     "set",
     "write-profile",
+    "write-voice",
     "install-master",
     "warm-models",
     "codex-check",
@@ -196,6 +198,18 @@ def cmd_write_profile(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_write_voice(args: argparse.Namespace) -> int:
+    """Write the user's own answers and stories into DATA, for the applier's tone."""
+    text = args.text.strip()
+    if not text:
+        raise ValueError("--text is empty; skip this step instead of writing nothing")
+    paths.ensure_data_dirs()
+    dest = paths.DATA / paths.VOICE_FILENAME
+    dest.write_text(text + "\n", encoding="utf-8")
+    _print_path(dest)
+    return 0
+
+
 def cmd_warm_models(args: argparse.Namespace) -> int:
     """Pull the funnel's models now, while the user still expects to be waiting.
 
@@ -271,6 +285,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("write-profile", help="Write the search profile into DATA")
     p.add_argument("--text", required=True)
 
+    p = sub.add_parser("write-voice", help="Write the user's own answers into DATA")
+    p.add_argument("--text", required=True)
+
     sub.add_parser("warm-models", help="Download the funnel's bi-encoder and cross-encoder")
 
     sub.add_parser("codex-check", help="Is the Codex CLI installed and signed in; its models")
@@ -287,6 +304,7 @@ HANDLERS = {
     "field-docs": cmd_field_docs,
     "set": cmd_set,
     "write-profile": cmd_write_profile,
+    "write-voice": cmd_write_voice,
     "install-master": cmd_install_master,
     "warm-models": cmd_warm_models,
     "codex-check": cmd_codex_check,

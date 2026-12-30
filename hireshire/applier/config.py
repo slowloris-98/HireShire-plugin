@@ -151,6 +151,10 @@ class ApplierSettings(BaseModel):
             return "yes" if v else "no"
         return v
 
+    # Question or fact -> the user's own answer, for what a resume cannot settle: target
+    # pay per country, start date, non-compete, GPA. Asked once at setup, each skippable.
+    standing_answers: dict[str, str] = {}
+
     generate_cover_letter: bool = True
 
     # Which CLI drives the browser for each application. Empty means `claude_code`, so

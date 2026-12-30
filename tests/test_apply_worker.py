@@ -73,6 +73,7 @@ def launcher(monkeypatch):
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
     monkeypatch.setattr(worker, "terminate_apply_subprocess", lambda: killed.append(True))
+    monkeypatch.setattr(worker, "_DRAIN_S", 0.2)
     return calls, script, killed
 
 
@@ -81,6 +82,8 @@ def workspace(monkeypatch):
     """No workspace unless a test sets one — never whatever the dev config says."""
     ws: dict = {"dir": None}
     monkeypatch.setattr(worker.paths, "workspace_dir", lambda: ws["dir"])
+    # Nor the dev install's own voice.md, for the same reason.
+    monkeypatch.setattr(worker.paths, "VOICE_FILENAME", "no-voice-in-tests.md")
     return ws
 
 
@@ -1735,3 +1738,109 @@ def test_a_missing_country_resume_applies_to_nothing(tmp_path, launcher):
 
     assert calls == [] and _statuses(db) == {}
     assert stats["deferred"] == 1
+
+
+# --- the user's own voice and facts --------------------------------------------
+
+def test_voice_and_standing_answers_reach_the_prompt_only_when_given(
+        tmp_path, launcher, monkeypatch):
+    calls, _, _ = launcher
+    _run(tmp_path, [_job("j1")])
+    assert "The applicant's own writing" not in calls[0]["proc"].sent.decode("utf-8")
+    assert _inputs(calls[0])["applicant"]["standing_answers"] == {}
+
+    monkeypatch.setattr(worker.paths, "DATA", tmp_path)
+    monkeypatch.setattr(worker.paths, "VOICE_FILENAME", "voice.md")
+    (tmp_path / "voice.md").write_text("I burnt my own money on evals.", encoding="utf-8")
+    facts = {"Target pay (United States)": "150000 USD"}
+    _run(tmp_path, [_job("j2")], settings=_settings(tmp_path, standing_answers=facts))
+    assert "I burnt my own money on evals." in calls[1]["proc"].sent.decode("utf-8")
+    assert _inputs(calls[1])["applicant"]["standing_answers"] == facts
+
+
+def test_the_prompt_no_longer_dictates_the_template_that_read_as_ai():
+    rules = " ".join(worker.PROMPT_PATH.read_text(encoding="utf-8").split())
+    for gone in ("Three paragraphs", "want to contribute at", "Open with the applicant's own"):
+        assert gone not in rules
+    assert "**Never invent** a story, an opinion or a feeling" in rules
+    assert "Name the question whenever you type" in rules
+
+
+# --- session traces -------------------------------------------------------------
+
+def _stream(*events, outcome=None) -> bytes:
+    lines = [{"type": "system", "subtype": "init", "model": "claude-x"}, *events]
+    if outcome is not None:
+        lines.append({"type": "result", "structured_output": outcome, "total_cost_usd": 0.5,
+                      "usage": {"input_tokens": 1, "cache_read_input_tokens": 9,
+                                "output_tokens": 4}})
+    return "\n".join(json.dumps(e) for e in lines).encode()
+
+
+def _use(tool: str, **args) -> dict:
+    return {"type": "assistant", "message": {"content": [
+        {"type": "thinking", "thinking": "PRIVATE"},
+        {"type": "tool_use", "name": f"mcp__playwright__{tool}", "input": args}]}}
+
+
+_SNAPSHOT = {"type": "user", "message": {"content": [
+    {"type": "tool_result", "content": "PAGE SNAPSHOT"}]}}
+
+
+def test_a_session_keeps_what_was_typed_and_drops_the_pages(tmp_path, launcher):
+    _, script, _ = launcher
+    script.append(_Proc(_stream(
+        _use("browser_type", element="Why Acme?", text="Because of the queue."),
+        _SNAPSHOT, outcome={"status": "submitted"})))
+    _, db = _run(tmp_path, [_job("j1")])
+
+    assert _statuses(db) == {"j1": "submitted"}
+    (row,) = db.load_apply_sessions(job_id="j1")
+    assert row["steps"] == [{"tool": "browser_type",
+                             "input": {"element": "Why Acme?", "text": "Because of the queue."}}]
+    assert worker.trace.answers(row["steps"]) == [
+        {"question": "Why Acme?", "answer": "Because of the queue."}]
+    assert (row["status"], row["source"], row["model"]) == ("submitted", "sweep", "claude-x")
+    assert (row["tokens_in"], row["tokens_out"], row["cost_usd"]) == (10, 4, 0.5)
+    assert row["resume"].endswith("resume.pdf") and row["ended_at"] >= row["started_at"]
+
+
+def test_a_timed_out_session_keeps_the_part_that_arrived(tmp_path, launcher, monkeypatch):
+    """The label tells the user to check whether it was submitted; this is how."""
+    _, script, _ = launcher
+
+    class Killed(_Proc):
+        async def communicate(self, payload=None):
+            await ended.wait()
+            return _stream(_use("browser_click", element="Submit application")), b""
+
+    ended = asyncio.Event()
+    monkeypatch.setattr(worker, "terminate_apply_subprocess", ended.set)
+    script.append(Killed())
+    _, db = _run(tmp_path, [_job("j1")], settings=_settings(tmp_path, apply_timeout_s=0.05))
+
+    (row,) = db.load_apply_sessions(job_id="j1")
+    assert row["error"] == reasons.SUBMIT_UNCONFIRMED
+    assert row["steps"][0]["input"] == {"element": "Submit application"}
+
+
+def test_every_attempt_is_kept_including_the_deferred_one(tmp_path, launcher):
+    _, script, _ = launcher
+    script += [_Proc(_stream(), rc=1)]
+    _, db = _run(tmp_path, [_job("j1")])
+    _run(tmp_path, [_job("j1")], db=db)
+    assert [r["status"] for r in db.load_apply_sessions(since="2000-01-01")] == [
+        "deferred", "submitted"]
+
+
+def test_a_trace_that_cannot_be_saved_costs_nothing(tmp_path, launcher, monkeypatch):
+    db = Database(tmp_path / "test.db")
+    monkeypatch.setattr(db, "record_apply_session", lambda *a: 1 / 0)
+    stats, _ = _run(tmp_path, [_job("j1")], db=db)
+    assert _statuses(db) == {"j1": "submitted"} and stats["submitted"] == 1
+
+
+def test_passwords_never_survive_a_trace():
+    steps = [{"tool": "browser_fill_form", "input": {"fields": [
+        {"name": "Password", "value": "hunter2!"}]}}, {"say": "I typed hunter2! there"}]
+    assert "hunter2!" not in json.dumps(worker.trace.redact(steps, ["hunter2!", ""]))

@@ -14,6 +14,9 @@ applied to a second time by the next sweep, because nothing had retired it.
     python scripts/jobs_cli.py applied  --job-id 4f9c21a8
     python scripts/jobs_cli.py declined --job-id 4f9c21a8 --job-id 7b02ee31
 
+`trace` is the read-only exception: what the applier typed for a job, or in every
+session since a date, for checking the answers it gave.
+
 Two outcomes, deliberately asymmetric, because an application is a row in `applied`
 and a decision not to apply is not:
 
@@ -58,6 +61,7 @@ SUBCOMMANDS = (
     "applied",
     "declined",
     "compact",
+    "trace",
 )
 
 #: The whole of time. `load_pending_applications` is the backlog loader and takes the
@@ -170,6 +174,12 @@ def cmd_declined(args: argparse.Namespace) -> int:
     return _write(args, "declined")
 
 
+def cmd_trace(args: argparse.Namespace) -> int:
+    """What the applier did and typed, one entry per browser session, oldest first."""
+    _print_json(get_db().load_apply_sessions(job_id=args.job_id, since=args.since))
+    return 0
+
+
 def cmd_compact(args: argparse.Namespace) -> int:
     """Reclaim the disk space the one-time `postings` upgrade freed.
 
@@ -227,6 +237,11 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--job-id", action="append", required=True,
                        help="Repeat for several jobs; ids come from `list`")
 
+    t = sub.add_parser("trace", help="What the applier did and typed (read-only)")
+    which = t.add_mutually_exclusive_group(required=True)
+    which.add_argument("--job-id")
+    which.add_argument("--since", help="Every session since this date (YYYY-MM-DD)")
+
     c = sub.add_parser("compact", help="Reclaim disk space, and optionally forget "
                                        "old sweeps")
     c.add_argument("--keep", type=int, default=None,
@@ -241,6 +256,7 @@ HANDLERS = {
     "applied": cmd_applied,
     "declined": cmd_declined,
     "compact": cmd_compact,
+    "trace": cmd_trace,
 }
 
 
