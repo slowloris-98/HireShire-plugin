@@ -4,6 +4,7 @@
 4. Skip already-seen jobs before saving them. This cuts database work but not requests. It also needs a code change, and care, because saving also records when each job was last seen.
 5. Add tracing and observalibility in the sense that if a job portal stops working we can find it out. Example rivian is not working from past many runs but we never got to know.
     maybe a simple section dashboard of which boards failed can bring it to my attention.
+6. Analyze the application answer quality.
 
 
 New companies:
