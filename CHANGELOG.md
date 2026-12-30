@@ -4,6 +4,22 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.47.1] — 2026-12-29
+
+### Fixed
+
+- **Sweeps slowed down badly with BambooHR on.** HireShire kept every cookie the job
+  boards sent and rechecked all of them on every request, which slowed every board. It no
+  longer keeps cookies.
+- **Matching waited on one employer at a time.** Jobs from different employers are now
+  scored side by side, up to the same limit as before. The number of scoring calls does
+  not change.
+- **Updating the dashboards could hold up a sweep.** They now read the database
+  separately, so saving jobs no longer waits for them.
+- **Jobs already dealt with are saved once a day** instead of on every sweep.
+
+The first start after updating may take a little longer while the database is prepared.
+
 ## [0.47.0] — 2026-12-28
 
 ### Added

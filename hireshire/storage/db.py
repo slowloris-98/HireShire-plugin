@@ -23,6 +23,7 @@ loop.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import re
@@ -316,6 +317,8 @@ CREATE INDEX IF NOT EXISTS idx_postings_job        ON {table}(job_id);
 CREATE INDEX IF NOT EXISTS idx_postings_first_run  ON {table}(first_run_id);
 CREATE INDEX IF NOT EXISTS idx_postings_scored_run ON {table}(scored_run_id);
 CREATE INDEX IF NOT EXISTS idx_postings_shortlist  ON {table}(shortlisted, scored_at);
+CREATE INDEX IF NOT EXISTS idx_postings_apply      ON {table}(apply_status)
+    WHERE apply_status IS NOT NULL;
 """
 
 
@@ -370,6 +373,7 @@ class Database:
         self._conn = sqlite3.connect(str(self.path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.Lock()
+        self._reader: Database | None = None
         self._apply_pragmas()
         self._init_schema()
 
@@ -855,8 +859,27 @@ class Database:
             ).fetchone()
         return row is not None and str(row["value"]) == "1"
 
+    def reader(self) -> Database:
+        """This database over a second, read-only connection with a lock of its own.
+
+        For the dashboards, whose queries can run for many seconds: on the shared
+        connection every save in the sweep waits for them. WAL lets both proceed."""
+        with self._lock:
+            if self._reader is None:
+                reader = copy.copy(self)
+                reader._conn = sqlite3.connect(
+                    f"{self.path.resolve().as_uri()}?mode=ro", uri=True,
+                    check_same_thread=False,
+                )
+                reader._conn.row_factory = sqlite3.Row
+                reader._lock = threading.Lock()
+                self._reader = reader
+            return self._reader
+
     def close(self) -> None:
         with self._lock:
+            if self._reader is not None:
+                self._reader._conn.close()
             self._conn.close()
 
     # -- runs ----------------------------------------------------------------
@@ -1468,9 +1491,11 @@ class Database:
             return []
         ids = tuple(run_ids or ())
         scope = (
-            " AND (scored_run_id = ? OR scored_run_id IS NULL)" if run_id
-            else (f" AND ({self._in_clause(ids, 'scored_run_id')}"
-                  " OR scored_run_id IS NULL)") if ids
+            # The `+` keeps SQLite off idx_postings_scored_run, whose NULL half is most
+            # of the table, and on the small idx_postings_apply.
+            " AND (+scored_run_id = ? OR +scored_run_id IS NULL)" if run_id
+            else (f" AND ({self._in_clause(ids, '+scored_run_id')}"
+                  " OR +scored_run_id IS NULL)") if ids
             else ""
         )
         params: tuple = (run_id,) if run_id else ids
@@ -1992,7 +2017,12 @@ class Database:
                 "  content_text = COALESCE(excluded.content_text, "
                 "                          postings.content_text), "
                 "  first_run_id = MIN(postings.first_run_id, excluded.first_run_id), "
-                "  last_run_id = MAX(postings.last_run_id, excluded.last_run_id)",
+                "  last_run_id = MAX(postings.last_run_id, excluded.last_run_id) "
+                # A job with a verdict is rewritten once a day, not every sweep.
+                # `prune_runs` reads `last_run_id`, so it may be a day stale, never more.
+                "WHERE postings.retired_at IS NULL "
+                "   OR substr(postings.last_run_id, 1, 10) "
+                "      < substr(excluded.last_run_id, 1, 10)",
                 rows,
             )
 
@@ -2784,6 +2814,9 @@ class Database:
         to_delete = sorted(set(to_delete))
         if not to_delete:
             return []
+        # `insert_jobs` refreshes a retired posting's `last_run_id` once a day, so one last
+        # seen on the oldest kept sweep's day may still be open. "9" sorts after any run.
+        kept_day = min(set(run_ids) - set(to_delete), default="9")[:10]
         tables = ("runs", "run_companies", "pipeline_results", "run_progress")
         with self._lock, self._conn:
             for rid in to_delete:
@@ -2794,8 +2827,8 @@ class Database:
                 holes = ",".join("?" * len(chunk))
                 self._conn.execute(
                     f"DELETE FROM postings WHERE last_run_id IN ({holes}) "
-                    "AND apply_status IS NULL AND shortlisted = 0",
-                    tuple(chunk),
+                    "AND apply_status IS NULL AND shortlisted = 0 AND last_run_id < ?",
+                    (*chunk, kept_day),
                 )
                 self._conn.execute(
                     "UPDATE postings SET first_run_id = last_run_id "

@@ -281,6 +281,9 @@ class _ReportDB:
         self._all_rows = all_rows
         self.finalised = []
 
+    def reader(self):
+        return self
+
     def load_ads(self, run_ids=None):
         return []
 

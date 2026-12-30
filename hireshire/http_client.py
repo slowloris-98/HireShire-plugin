@@ -3,6 +3,7 @@ from __future__ import annotations
 import email.utils
 import random
 from datetime import datetime, timezone
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 
 import httpx
 from tenacity import (
@@ -62,4 +63,7 @@ def build_client(timeout_s: float) -> httpx.AsyncClient:
         timeout=httpx.Timeout(timeout_s),
         headers={"User-Agent": "HireShire/0.1 (job scraper)"},
         follow_redirects=True,
+        # Keep no cookies: httpx walks the whole jar on every request, and one jar shared
+        # by thousands of employers took most of a sweep's CPU.
+        cookies=CookieJar(policy=DefaultCookiePolicy(allowed_domains=[])),
     )

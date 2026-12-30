@@ -17,7 +17,7 @@ still per-run are per-run by nature: `runs` (phase spans and stats), `run_compan
 (which employers a sweep reached), `run_progress` (the dashboards' three bars) and
 `pipeline_results` (a sweep's export rows). `meta` is per install.
 
-Six things about that table that are easy to break, each of which has its own note
+Seven things about that table that are easy to break, each of which has its own note
 elsewhere in this file:
 
 - **No writer may be `INSERT OR REPLACE`.** `OR REPLACE` deletes the row and reinserts
@@ -25,6 +25,11 @@ elsewhere in this file:
   now carries the scrape, the gates' verdicts, the scores and the application. Only
   `insert_jobs` inserts; `upsert_match`, `record_applied`, `record_gate_reasons`,
   `mark_seen` and the rest are `UPDATE`s against the row it made.
+- **A re-sighting of a judged posting is written once a UTC day, not every sweep.** Of
+  45,491 postings one sweep found, 5,210 were new. `last_run_id` can therefore be up to a
+  day stale on a retired row, and `prune_runs` deletes by it, so that method keeps any
+  posting last seen on the oldest kept sweep's day. Skipping judged postings outright
+  would let a prune forget verdicts on open jobs, and the next sweep would pay again.
 - **`job_json` and `match_json` must never collapse into one name.** One is the scraped
   `Job` dump, the other the `MatchResult`; they overlap on `job_id`, `board_token`,
   `title` and `absolute_url`, and `location` has a different *shape* in each. A single
