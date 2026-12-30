@@ -576,6 +576,13 @@ full `build()` each tick. With the per-run page gone it took that page's slot on
 fast tick, so each tick still renders one page. Its queries are
 `run_id IN (<a day's worth>)` and index-backed, so they are cheap.
 
+**`refresh` reads through `Database.reader()`, a second read-only connection.** Cheap was
+wrong on a 6 GB file: the day page took 19 s and the lifetime page over 70 s with a cold
+disk cache, all of it holding the one lock every save needs. WAL lets the two overlap.
+`idx_postings_apply` serves the applied list, and only because `load_applied_matches`
+writes `+scored_run_id`: without the `+`, SQLite takes `idx_postings_scored_run`, whose
+NULL half is most of the table.
+
 The lifetime page carries its own throttle (`LIFETIME_INTERVAL_S`, 60 s) because its
 queries group a whole table with no scope filter to narrow them; everything else in
 `refresh` is index-backed and stays cheap however long the user has been at it. The

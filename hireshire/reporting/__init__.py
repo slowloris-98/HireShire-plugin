@@ -106,7 +106,7 @@ def refresh(run_id: str, results_dir: Path, stamp: str, final: bool = False) -> 
     _last_refresh = now
 
     try:
-        db = get_db()
+        db = get_db().reader()  # its own connection: slow queries must not block saves
         snapshot = data.run_snapshot(db, run_id)
         targets = report_paths(results_dir, stamp)
         day_target = targets.get("day_overview")

@@ -24,7 +24,7 @@ or a terminal.
 # Plugin
 claude plugin validate . --strict     # before every release
 claude --plugin-dir .                 # load this repo as a plugin locally
-pytest                                # 899 tests, no network, no model weights
+pytest                                # 1,288 tests, no network, no model weights
 pytest tests/test_budget.py           # single file
 pytest tests/test_budget.py::test_only_jobs_reaching_the_cutoff_are_judged
 sh scripts/hireshire.sh --paths       # where ROOT and DATA resolve to, right now
@@ -122,6 +122,7 @@ without reading its file in `docs/dev/` first.
 - A board that must reach existing installs needs a `config._with_new_defaults` rule.
 - Location gate normalises the **job** (`filter_haystack`), never the terms; never a
   raw substring test. `filter_haystack` is not `normalize_location`.
+- `build_client` keeps no cookies: one jar shared by every employer ate a sweep's CPU.
 - Direct portals are plain HTTP; no browser path. Portal location codes are a
   checked-in table; anything unresolvable widens, never narrows.
 - Company counts live only in `README.md`'s first line and `docs/SPECS.md`'s Scale table.
@@ -131,6 +132,7 @@ without reading its file in `docs/dev/` first.
   no stemming. Setup drafts bare single words, profession-checked, all spellings.
 - `min_score` is a personal raw logit; tightening the bi-encoder saves no LLM calls.
 - Cluster on `(board_token, description)`, **never titles**; cluster after rerank.
+- LLM calls run in `judge` tasks beside the queue loop; never await one inside it.
 - The judge marks a checklist and never gives a number; `score_checklist` and
   `role_match` compute the score. `eligibility` items (sponsorship, citizenship) never score.
 - YoE gate is a regex, highest open-ended minimum governs, gates only from below,
@@ -140,10 +142,12 @@ without reading its file in `docs/dev/` first.
 - **No writer may be `INSERT OR REPLACE`.** Only `insert_jobs` inserts (as an
   `ON CONFLICT … DO UPDATE` that never names verdict columns); everything else is an
   `UPDATE`. `job_json` and `match_json` stay separate names.
+- A judged posting is re-saved once a day, so `last_run_id` may be a day stale; `prune_runs` allows for it.
 - `scored_at IS NOT NULL` is what "has a verdict" means. A schema newer than
   `SCHEMA_VERSION` is refused; migration refuses to run under a live sweep.
 
 **Reports** (`reports.md`)
+- Reports read through `Database.reader()`, never the connection the sweep saves on.
 - Refresh on a clock, never on funnel events; nothing in `reporting` may raise; the
   meta refresh is armed only while the `runs` row is absent.
 - Tiles are a cumulative funnel, sections a partition — they do not reconcile, by design.

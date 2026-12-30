@@ -161,6 +161,12 @@ Consequences already worked out, which should not be re-derived:
 
 ## Board defaults, direct portals, location gate
 
+- **`build_client` keeps no cookies, and must not start.** Every board shares one client,
+  and httpx walks the whole jar in Python on each request. BambooHR sets cookies per
+  tenant, so 11,316 of them took a request from 0.2 ms of CPU to 130 ms and slowed every
+  board. No board needs them: job counts matched with and without on all ten boards and
+  LinkedIn ads. One that ever does gets a client of its own.
+
 - **Board defaults.** Workday and BambooHR default **off**, and they are the two
   biggest lists, so the default sweep is well under half of what ships. Setup presents
   it as a time trade-off — and **no specific multiplier has been measured yet**, so say

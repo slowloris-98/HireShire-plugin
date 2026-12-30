@@ -649,6 +649,9 @@ async def main(
     # --- Set up scorer and store (both modes) ---
     started_at = datetime.now(timezone.utc)
     sem = asyncio.Semaphore(settings.concurrency)
+    # Held around each verdict so the breaker is read just before its call. Not `sem`:
+    # the backend takes that one inside the call, and sharing it would deadlock.
+    judge_slots = asyncio.Semaphore(settings.concurrency)
     if not effective_skip_llm:
         backend = make_backend(settings, sem)
         scorer = JobScorer(settings=settings, backend=backend)
@@ -736,8 +739,20 @@ async def main(
         are not forwarded to the apply queue — see `_sibling_result`."""
         others = siblings.get(job.job_id, [])
         size = len(others) + 1
-        rep = await score_one(job, score, cluster_size=size)
+        async with judge_slots:
+            rep = await score_one(job, score, cluster_size=size)
         return [rep, *await _emit_siblings(rep, others, size)]
+
+    async def judge(winners, siblings, handled: int) -> None:
+        """Score one employer's winners, then count its `handled` jobs as done."""
+        for group in await asyncio.gather(
+            *[score_cluster(j, s, siblings) for j, s in winners], return_exceptions=True
+        ):
+            if isinstance(group, Exception):
+                logger.error("Could not record a verdict", exc_info=group)
+            else:
+                results.extend(group)
+        await asyncio.to_thread(db.bump_progress, run_id, jobs_processed=handled)
 
     async def _emit_siblings(rep: MatchResult, others, size: int) -> list[MatchResult]:
         """Persist the copies that inherit `rep`'s verdict.
@@ -798,6 +813,7 @@ async def main(
             # end. This used to pool candidates until the sentinel because top-K was
             # a decision across the whole run; a cutoff is a decision about one job,
             # so there is nothing left to wait for.
+            judging: list[asyncio.Task] = []
             try:
                 while True:
                     item = await in_queue.get()
@@ -853,11 +869,7 @@ async def main(
                                 # the siblings are the same requisition elsewhere.
                                 await out_queue.put((group[0], j))
                             results.extend(group)
-                    else:
-                        for group in await asyncio.gather(
-                            *[score_cluster(j, s, siblings) for j, s in winners]
-                        ):
-                            results.extend(group)
+                        winners = []
 
                     # The overview's matcher bar. `unseen`, not the whole batch, and
                     # not what reached the reranker either: title-gate rejections write
@@ -868,13 +880,24 @@ async def main(
                     # deliberately does not and so returns as new work -- and the
                     # numerator and denominator have to change together or the bar reads
                     # a clamped 100% from the first batch of every repeat sweep.
-                    # Last in the iteration, so it means done.
-                    await asyncio.to_thread(
-                        db.bump_progress, run_id, jobs_processed=len(unseen)
-                    )
+                    # `judge` bumps it last, so it means done.
+                    #
+                    # A task, not an await: most employers have one job to judge, so
+                    # waiting here made every LLM call run alone.
+                    judging.append(asyncio.create_task(
+                        judge(winners, siblings, len(unseen))
+                    ))
+            except asyncio.CancelledError:
+                for task in judging:
+                    task.cancel()
+                raise
             except Exception:
                 logger.exception("Matcher queue loop failed")
             finally:
+                # Before anything below reads `results` or sends the sentinel.
+                for outcome in await asyncio.gather(*judging, return_exceptions=True):
+                    if isinstance(outcome, Exception):
+                        logger.error("Judging one employer failed", exc_info=outcome)
                 for r in results:
                     if r.skip_reason not in _RETRYABLE_SKIP_REASONS:
                         seen.add(r)

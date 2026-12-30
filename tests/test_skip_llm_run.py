@@ -259,3 +259,91 @@ def test_the_call_cap_still_bounds_a_no_llm_run(harness):
     passed = [r for r in rows if r.get("skip_reason") == "llm_skipped"]
     assert len(passed) == 3
     assert len(dropped) == 3
+
+
+# --- judging several employers at once --------------------------------------------
+
+class _FakeScorer:
+    """Stands in for `JobScorer`: records how many verdicts were in flight at once."""
+    last_error = "boom"
+    last_error_was_launch = False
+    usage = None
+
+    def __init__(self, fail: bool = False):
+        self.fail, self.calls, self.active, self.peak = fail, 0, 0, 0
+
+    async def score(self, job, resume_text, run_id, projects_text=""):
+        self.calls += 1
+        self.active += 1
+        self.peak = max(self.peak, self.active)
+        await asyncio.sleep(0.02)
+        self.active -= 1
+        return matcher_mod.MatchResult(
+            job_id=job.job_id, board_token=job.board_token, title=job.title,
+            location=job.location.name, absolute_url=str(job.absolute_url),
+            relevance_score=0 if self.fail else 90, match_reasons=[], disqualifiers=[],
+            recommend=not self.fail, skipped=self.fail,
+            skip_reason="api_error" if self.fail else None,
+            scored_at=datetime.now(timezone.utc), source_run_id=run_id,
+        )
+
+
+def judge_employers(db, monkeypatch, scorer, count: int):
+    """One job from each of `count` employers, judged by `scorer`, two at a time."""
+    cfg = matcher_mod.load_matcher_config()
+    cfg.settings.skip_llm = False
+    cfg.settings.concurrency = 2
+    cfg.funnel.top_k = 0
+    monkeypatch.setattr(matcher_mod, "make_backend", lambda *a: None)
+    monkeypatch.setattr(matcher_mod, "JobScorer", lambda **k: scorer)
+    # The harness has no search profile, so no role score; keep the fake's own.
+    monkeypatch.setattr(matcher_mod, "_apply_role_match", lambda *a: None)
+    jobs = [make_job(f"j{i}", "Account Manager", board=f"co{i}") for i in range(count)]
+    db.start_progress(RUN_ID, apply_enabled=False)
+    db.insert_jobs(RUN_ID, jobs)
+
+    async def go():
+        in_q, out_q = asyncio.Queue(), asyncio.Queue()
+        for job in jobs:
+            in_q.put_nowait((job.board_token, [job]))
+        in_q.put_nowait(None)
+        await matcher_mod.main(in_queue=in_q, out_queue=out_q, quiet=True, run_id=RUN_ID)
+        return [out_q.get_nowait() for _ in range(out_q.qsize())]
+
+    return asyncio.run(go())
+
+
+def test_employers_are_judged_side_by_side_within_the_limit(harness, monkeypatch):
+    scorer = _FakeScorer()
+    out = judge_employers(harness, monkeypatch, scorer, 6)
+
+    assert scorer.peak == 2
+    assert out[-1] is None and out.count(None) == 1  # nothing after the sentinel
+    assert {job.job_id for _, job in out[:-1]} == {f"j{i}" for i in range(6)}
+    assert len(harness.load_all_matches(RUN_ID)) == 6
+    assert harness.run_progress(RUN_ID)["jobs_processed"] == 6
+
+
+def test_a_broken_backend_stops_with_every_employer_already_queued(harness, monkeypatch):
+    """The breaker has to be read just before each call. Read when the employer was
+    queued, all 20 would have passed it before the first failure came back."""
+    scorer = _FakeScorer(fail=True)
+    assert judge_employers(harness, monkeypatch, scorer, 20) == [None]
+    assert scorer.calls <= matcher_mod._BREAKER_LIMIT + 1
+    assert harness.seen_ids() == set()  # all of them come back next sweep
+
+
+def test_one_employers_failure_does_not_lose_the_others(harness, monkeypatch):
+    append = matcher_mod.MatchStore.append_result
+
+    async def flaky(self, result):
+        if result.job_id == "j1":
+            raise OSError("disk hiccup")
+        await append(self, result)
+
+    monkeypatch.setattr(matcher_mod.MatchStore, "append_result", flaky)
+    out = judge_employers(harness, monkeypatch, _FakeScorer(), 4)
+
+    assert out[-1] is None
+    assert {job.job_id for _, job in out[:-1]} == {"j0", "j2", "j3"}
+    assert ("co1", "j1") not in harness.seen_ids()

@@ -77,6 +77,13 @@ Five things follow that are easy to break:
   above 0.0 — the models' own decision boundary, which shipped through 0.2.x and was
   permissive enough that the budget rather than the cutoff usually decided what got
   scored.
+- **Judging runs beside the queue loop, not inside it.** The loop gates and reranks one
+  employer at a time, then hands its winners to a `judge` task. Awaited in the loop, LLM
+  calls ran one by one, because most employers have a single job past the cutoff: 134
+  calls took up to 47 minutes with `concurrency: 4` unused. Two things hold it together.
+  `judge_slots` is taken around each verdict so the breaker is read just before its call,
+  and it cannot be the backend's `sem`, which is taken inside that call. And the
+  `finally` waits for every task before it reads `results` or sends the sentinel.
 - **Clustering still works per batch, and this is load-bearing.** Postings group by
   `board_token` plus description, and the scraper emits one employer per queue item,
   so every member of a cluster is in the same batch by construction. That is what let

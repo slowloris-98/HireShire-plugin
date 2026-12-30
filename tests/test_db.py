@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import datetime, timezone
 
 import pytest
@@ -888,3 +889,71 @@ def test_two_boards_sharing_a_job_id_are_two_postings(tmp_path):
     statuses = dict(db._conn.execute(
         "SELECT board_token, apply_status FROM postings WHERE job_id='12345'"))
     assert statuses == {"acme": "submitted", "beta": None}
+
+
+# --- the dashboards' own connection ----------------------------------------------
+
+def test_a_slow_dashboard_read_does_not_block_a_save(tmp_path):
+    """One lock used to cover both, so every save in the sweep waited for the page."""
+    db = _db(tmp_path)
+    reader = db.reader()
+    assert db.reader() is reader
+    with reader._lock:  # a dashboard query in progress
+        assert db._lock.acquire(timeout=1), "the reader shares the writer's lock"
+        db._lock.release()
+        db.insert_jobs("2026-07-01T00-00-00Z", [_job("j1")])
+    assert len(reader.load_jobs("2026-07-01T00-00-00Z")) == 1
+
+    with pytest.raises(sqlite3.OperationalError):
+        reader.insert_jobs("2026-07-01T00-00-00Z", [_job("j2")])
+    db.close()
+
+
+@pytest.mark.parametrize("scope", [{}, {"run_id": "r1"}, {"run_ids": ["r1", "r2"]}])
+def test_the_applied_list_reads_the_small_index(tmp_path, scope):
+    db = _db(tmp_path)
+    seen: list[str] = []
+    db._conn.set_trace_callback(seen.append)
+    db.load_applied_matches(**scope)
+    db._conn.set_trace_callback(None)
+    query = next(q for q in seen if "apply_status IS NOT NULL" in q)
+    plan = " ".join(r["detail"] for r in db._conn.execute("EXPLAIN QUERY PLAN " + query))
+    assert "idx_postings_apply" in plan
+
+
+# --- re-sightings of a job that already has a verdict ----------------------------
+
+def _last_run(db: Database, job_id: str) -> str:
+    return db._conn.execute(
+        "SELECT last_run_id FROM postings WHERE job_id = ?", (job_id,)
+    ).fetchone()[0]
+
+
+def test_a_judged_job_is_rewritten_once_a_day(tmp_path):
+    db = _db(tmp_path)
+    first, later, next_day = (
+        "2026-07-01T08-00-00Z", "2026-07-01T20-00-00Z", "2026-07-02T08-00-00Z")
+    jobs = [_job("judged"), _job("open")]
+    db.insert_jobs(first, jobs)
+    db.mark_seen([("acme", "judged")])
+
+    db.insert_jobs(later, jobs)
+    assert (_last_run(db, "judged"), _last_run(db, "open")) == (first, later)
+    db.insert_jobs(next_day, jobs)
+    assert _last_run(db, "judged") == next_day
+
+
+def test_prune_keeps_a_judged_job_the_kept_sweep_found_again(tmp_path):
+    """Its `last_run_id` still names that day's first sweep. Deleting it would forget
+    the verdict, and the next sweep would score the job again."""
+    db = _db(tmp_path)
+    runs = ["2026-07-01T08-00-00Z", "2026-07-02T08-00-00Z", "2026-07-02T20-00-00Z"]
+    for run in runs:
+        db.finalise_run(run, PHASE_SCRAPE, run)
+    db.insert_jobs(runs[0], [_job("closed"), _job("judged")])
+    db.mark_seen([("acme", "closed"), ("acme", "judged")])
+    db.insert_jobs(runs[1], [_job("judged")])
+    db.insert_jobs(runs[2], [_job("judged")])
+
+    assert db.prune_runs(keep=1) == runs[:2]
+    assert db.seen_ids() == {("acme", "judged")}

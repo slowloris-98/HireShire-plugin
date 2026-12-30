@@ -17,6 +17,8 @@ from __future__ import annotations
 import asyncio
 import time
 
+import httpx
+
 import scraper
 from hireshire.config import AppConfig, CompanyConfig, ScraperSettings
 
@@ -121,3 +123,16 @@ def test_request_timeout_floored_at_ten_seconds():
     # Per-call floor: config can never drop an API call below a 10s window.
     assert ScraperSettings(request_timeout_s=3).request_timeout_s == 10.0
     assert ScraperSettings(request_timeout_s=30).request_timeout_s == 30.0
+
+
+def test_the_shared_client_keeps_no_cookies():
+    """httpx walks the whole jar on every request, so one jar shared by thousands of
+    employers grew into most of a sweep's CPU."""
+    from hireshire.http_client import build_client
+
+    client = build_client(5)
+    client.cookies.extract_cookies(httpx.Response(
+        200, headers={"set-cookie": "geo=us; Path=/"},
+        request=httpx.Request("GET", "https://acme.bamboohr.com/careers/list"),
+    ))
+    assert len(client.cookies.jar) == 0
