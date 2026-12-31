@@ -4,6 +4,20 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.48.1] — 2026-12-30
+
+### Changed
+
+- **The applier no longer applies where the employer asks applicants not to use AI.** If the
+  posting or the form says so, it stops without submitting and leaves the job for you to
+  apply to yourself.
+
+### Fixed
+
+- **Some jobs on Eightfold career sites were never seen.** A few employers, such as Deutsche
+  Telekom and Ascendion, send some job numbers in a form HireShire rejected, so those jobs
+  were dropped before matching.
+
 ## [0.48.0] — 2026-12-30
 
 ### Added

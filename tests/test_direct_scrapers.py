@@ -405,6 +405,15 @@ def test_qualcomm_job_names_its_country_and_defers_the_description():
     assert str(job.absolute_url).startswith("https://careers.qualcomm.com/careers/job/")
 
 
+def test_eightfold_integer_requisition_number_does_not_drop_the_job():
+    # Deutsche Telekom, Ascendion and Al-Ghurair send some of these as integers.
+    integer = {**QUALCOMM_ENTRY, "displayJobId": 563465375016252}
+    assert eightfold.parse_job(qualcomm.TENANT, integer, NOW).requisition_id == "563465375016252"
+
+    missing = {**QUALCOMM_ENTRY, "displayJobId": None}
+    assert eightfold.parse_job(qualcomm.TENANT, missing, NOW).requisition_id is None
+
+
 # Trimmed from careers.appliedmaterials.com/api/pcsx/search: the long form is terse,
 # with no space after the comma and no country.
 AMAT_ENTRY = {
