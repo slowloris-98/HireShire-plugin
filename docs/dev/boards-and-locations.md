@@ -195,10 +195,13 @@ Consequences already worked out, which should not be re-derived:
   it as a time trade-off — and **no specific multiplier has been measured yet**, so say
   "considerably longer", not "3x".
 
-  **Company counts live in exactly two places**: `README.md`'s first line (rounded
-  down, e.g. "N,000+") and the Scale table in `docs/SPECS.md` (exact per board, plus the default
-  sweep). Re-derive both from `config/*_companies.json` when a board or slug batch is
-  added. Do not copy totals into skills, manifests, config comments or other docs — they
+  **Company counts live in exactly two files**: `README.md`'s first line (rounded
+  down, e.g. "N,000+") and `docs/SPECS.md`: its opening paragraph (rounded the same way),
+  the funnel section's "N-employer sweep", and the Scale section (exact per board, the default
+  sweep, and the Greenhouse dead-slug count with the sweep size left after it). Re-derive
+  them all from `config/*_companies.json`, `config/*_tenants.json` and
+  `config/greenhouse_dead_slugs.json` when a board or slug batch is added or the dead list
+  is refreshed. Do not copy totals into skills, manifests, config comments or other docs — they
   grow every release, and every copy went stale (the shipped `scraper.yaml` comment was
   off by nearly half).
 - **The direct portals are searched for the user's countries, derived from

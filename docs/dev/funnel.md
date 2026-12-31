@@ -6,7 +6,7 @@
 
 ### The funnel is the interesting part
 
-Scoring every posting with an LLM is what makes a 15,000-employer sweep accurate,
+Scoring every posting with an LLM is what makes a sweep of thousands of employers accurate,
 and also what makes it expensive. The pipeline spends that budget deliberately:
 
 ```

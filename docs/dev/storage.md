@@ -41,7 +41,7 @@ elsewhere in this file:
   `PRIMARY KEY` on a rowid table does not imply it, and two NULLs compare distinct — so
   without them the key admits the duplicate rows it exists to prevent.
 - **`board_token` leads the key**, for write locality: the scraper upserts one
-  employer's batch at a time across ~15,871 employers. The lookups that have only the
+  employer's batch at a time across thousands of employers. The lookups that have only the
   bare id — the overview's buttons, `applied_ids`, `mark_applied_by_hand` — take
   `idx_postings_job`.
 - **The wide columns come last in the row.** SQLite reads columns in order and spills

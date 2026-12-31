@@ -47,7 +47,7 @@ settings:
     gem: 6
     bamboohr: 50
     workday: 20
-    direct: 6      # 6 companies (amazon/apple/google/intuit/meta/microsoft) — one worker each
+    direct: 6      # every direct portal, Eightfold and Avature sites included
     pinpoint: 6
     rippling: 6
     oracle: 6      # one Oracle HCM pod per employer, so the load spreads across hosts

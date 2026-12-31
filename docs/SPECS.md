@@ -88,7 +88,7 @@ LLM score                a real 0-100 verdict on what is left
 ```
 
 Everything above the last line runs on your own machine and costs nothing, so the
-cutoff is the only thing standing between a 15,000-employer sweep and a very large
+cutoff is the only thing standing between a 19,000-employer sweep and a very large
 bill.
 
 The reranker is the part that matters. It reads your profile and the job
@@ -135,13 +135,21 @@ makes each run considerably longer.
 
 That total is the shipped list, not a promise of that many live boards. A fair number
 of them answer "no board here" on any given day — a company that moved platforms,
-or one that has taken its board down. Every slug is tried on every run anyway: a
-slug with no board is recorded against that run and tried again on the next one.
+or one that has taken its board down. Outside Greenhouse, every slug is tried on
+every run anyway: a slug with no board is recorded against that run and tried again
+on the next one.
 
-There is deliberately no permanent skip list. One that learned from a sweep could
+Greenhouse is the exception, because it limits how many requests you can make each
+minute and counts the misses too. The 3,425 Greenhouse slugs that had no board when
+last checked are skipped, so a default sweep contacts about 19,000 companies. That
+list ships with the plugin and your sweeps never add to it. Each refresh rechecks
+every Greenhouse slug, so a board that has come back is searched again from the next
+release.
+
+There is deliberately no skip list that learns from your sweeps. One that did could
 only grow, since a board is never re-checked once it is on the list, so a company
 that was briefly unreachable would be dropped for good and nothing you could see
-would say so. Trying every slug every time costs requests in a phase that is
+would say so. Trying the rest every time costs requests in a phase that is
 already rate-limited per board, and it means a board that comes back is picked up
 on the next sweep without you doing anything.
 

@@ -126,7 +126,7 @@ without reading its file in `docs/dev/` first.
 - `build_client` keeps no cookies: one jar shared by every employer ate a sweep's CPU.
 - Direct portals are plain HTTP; no browser path. Portal location codes are a
   checked-in table; anything unresolvable widens, never narrows.
-- Company counts live only in `README.md`'s first line and `docs/SPECS.md`'s Scale table.
+- Company counts live only in `README.md`'s first line and `docs/SPECS.md` (opening, funnel, Scale).
 
 **Funnel** (`funnel.md`)
 - Title keywords match whole words via `title_filter.title_matches`; no substring,

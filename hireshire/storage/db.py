@@ -331,7 +331,7 @@ CREATE TABLE IF NOT EXISTS {table} (
     PRIMARY KEY (board_token, job_id)
 );
 -- Board-leading, for write locality: the scraper upserts one employer's batch at a
--- time across ~15,871 employers, so a company's postings sit on adjacent pages.
+-- time across thousands of employers, so a company's postings sit on adjacent pages.
 -- The lookups that have only the bare id -- the overview's buttons, `applied_ids`,
 -- `mark_applied_by_hand` -- take idx_postings_job instead.
 CREATE INDEX IF NOT EXISTS idx_postings_job        ON {table}(job_id);
