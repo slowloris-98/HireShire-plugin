@@ -2,7 +2,6 @@
 3. An applier extention that can apply to jobs when provided with links from whatsapp.
 5. Add tracing and observalibility in the sense that if a job portal stops working we can find it out. Example rivian is not working from past many runs but we never got to know.
     maybe a simple section dashboard of which boards failed can bring it to my attention.
-6. Analyze the application answer quality.
 7. An older bug is dropping some Eightfold jobs. At least some fail because the site sends the job number in a format HireShire rejects. It was there before this update, and it's a small fix.
 
 New companies:

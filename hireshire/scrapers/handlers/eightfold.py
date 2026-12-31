@@ -122,6 +122,9 @@ def parse_job(tenant: Tenant, entry: dict, scraped_at: datetime) -> Optional[Job
         if entry.get("department"):
             departments = [Department(id=0, name=entry["department"])]
 
+        # Some tenants send this as an integer, which Job rejects.
+        req_id = entry.get("displayJobId") or entry.get("atsJobId")
+
         return Job(
             source=SOURCE,
             board_token=tenant.token,
@@ -131,7 +134,7 @@ def parse_job(tenant: Tenant, entry: dict, scraped_at: datetime) -> Optional[Job
             departments=departments,
             absolute_url=tenant.job_url(native_id),
             updated_at=_posted(entry, scraped_at),
-            requisition_id=entry.get("displayJobId") or entry.get("atsJobId"),
+            requisition_id=str(req_id) if req_id else None,
             detail_path=native_id,
             scraped_at=scraped_at,
         )
