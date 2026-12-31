@@ -56,6 +56,12 @@ def test_a_pod_and_its_sites_come_off_the_candidate_experience_path():
     }
 
 
+def test_a_hyphenated_pod_is_only_ever_oracles_production_form():
+    assert do.POD_RE.fullmatch("fa-elzs-saasfaprod1.fa.ocs.oraclecloud.com")
+    assert not do.POD_RE.fullmatch("hcjq-test.fa.ap1.oraclecloud.com")
+    assert not do.POD_RE.fullmatch("ehap-dev5.fa.us2.oraclecloud.com")
+
+
 def test_a_site_title_is_tidied_into_a_label():
     assert do.clean_label("BDO USA Experienced Career Site") == "BDO USA Experienced"
     assert do.clean_label("Careers at Pella") == "Pella"
