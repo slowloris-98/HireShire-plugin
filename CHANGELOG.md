@@ -4,6 +4,18 @@ All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); users only receive an update when `version` in
 `.claude-plugin/plugin.json` is bumped.
 
+## [0.48.2] — 2026-12-31
+
+### Added
+
+- **2,962 more companies to search.** Most are on Rippling (1,158), BambooHR (484),
+  Greenhouse (480), Workday (325) and Pinpoint (250). The rest are on Ashby, Oracle,
+  Avature, Eightfold, Gem and Lever. Each one had at least one open job when it was added.
+  1,817 of them came from the [OpenPostings](https://github.com/Masterjx9/OpenPostings)
+  project; thanks to its author.
+- **Aurora, the self-driving truck company, is searched again.** It had moved to a different
+  job board.
+
 ## [0.48.1] — 2026-12-30
 
 ### Changed

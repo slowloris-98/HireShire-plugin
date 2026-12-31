@@ -14,6 +14,7 @@ import re
 import sys
 
 import httpx
+import pytest
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_none
 
 from hireshire import paths
@@ -26,6 +27,7 @@ GH, LEVER, ASHBY = ds.BOARDS["greenhouse"], ds.BOARDS["lever"], ds.BOARDS["ashby
 GEM = ds.BOARDS["gem"]
 PINPOINT = ds.BOARDS["pinpoint"]
 RIPPLING = ds.BOARDS["rippling"]
+WORKDAY, BAMBOO = ds.BOARDS["workday"], ds.BOARDS["bamboohr"]
 
 # The real retry policy backs off for seconds; this one gives up at once.
 FAST_RETRY = retry(
@@ -145,11 +147,18 @@ def test_a_rejected_gem_slug_never_reaches_the_live_check(tmp_path, monkeypatch,
 
     monkeypatch.setattr(ds, "check_all", fake_check_all)
     args = ds.argparse.Namespace(boards=["gem"], extra=[f"gem={extra}"], cache_dir=str(tmp_path),
-                                 cdx_attempts=1, crawls=0, concurrency=1, write=True)
+                                 cdx_attempts=1, crawls=0, concurrency=1, write=True, search=0)
     assert asyncio.run(ds.run(args)) == 0
     assert checked == ["cip"]
     assert json.loads(shipped.read_text(encoding="utf-8")) == ["cip"]
     assert "rejected    1: oats-testing" in capsys.readouterr().out
+
+
+def test_rippling_demo_and_test_boards_are_rejected_and_real_ones_are_not():
+    for junk in ("dunder-mifflind9878176-32e6-4590-bdf3-8f912dafa0da", "swish-dental-test"):
+        assert RIPPLING.reject(junk), junk
+    for real in ("texas-democratic-party", "testlabs", "contest-factory"):
+        assert not RIPPLING.reject(real), real
 
 
 def test_a_malformed_index_line_is_skipped_not_fatal():
@@ -205,6 +214,81 @@ def test_the_check_hits_the_scrapers_own_endpoint():
     seen.clear()
     _check(GEM, lambda r: seen.append(str(r.url)) or httpx.Response(200, json=[]), slug="cip")
     assert seen == [ds.gem.board_url("cip")]
+
+
+def test_workday_and_bamboohr_are_checked_the_way_their_scrapers_ask():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={"jobPostings": [{}], "result": [{}]})
+
+    assert _check(WORKDAY, handler, slug="acme|wd5|ext") == ("admitted", 1)
+    assert _check(BAMBOO, handler) == ("admitted", 1)
+    post, get = seen
+    assert (post.method, str(post.url)) == (
+        "POST", "https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/ext/jobs")
+    assert json.loads(post.content)["limit"] == ds.workday.PAGE_SIZE
+    assert (get.method, str(get.url)) == ("GET", "https://acme.bamboohr.com/careers/list")
+    assert all(r.headers["user-agent"].startswith("Mozilla") for r in seen)
+
+
+def test_an_empty_or_unknown_workday_or_bamboohr_board_is_not_admitted():
+    assert _check(WORKDAY, lambda r: httpx.Response(200, json={"total": 0, "jobPostings": []}),
+                  slug="acme|wd5|ext")[0] == "empty"
+    assert _check(WORKDAY, lambda r: httpx.Response(422), slug="acme|wd5|ext")[0] == "not_found"
+    assert _check(BAMBOO, lambda r: httpx.Response(200, json={"result": []}))[0] == "empty"
+
+
+def test_workday_slugs_are_compound_and_neither_board_asks_the_crawl():
+    assert ds.normalise("Acme|WD5|Ext_Careers", WORKDAY.slug_re) == "acme|wd5|ext_careers"
+    assert ds.normalise("acme", WORKDAY.slug_re) is None
+    assert ds.normalise("acme|wd5|ext") is None  # never a slug on any other board
+    assert WORKDAY.cdx_patterns() == BAMBOO.cdx_patterns() == []
+
+
+# --- Search -----------------------------------------------------------------------
+
+
+def _search(board, handler, count):
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await ds.search_slugs(client, board, count, "k", FAST_RETRY)
+    return asyncio.run(go())
+
+
+def test_a_search_is_kept_to_the_boards_host_and_its_urls_become_slugs():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={"results": [
+            {"url": "https://ats.rippling.com/en-CA/acme/jobs/1"}, {"url": "https://example.com/x"}]})
+
+    assert _search(RIPPLING, handler, 2) == ({"acme"}, None)
+    assert [json.loads(r.content)["include_domains"] for r in seen] == [["ats.rippling.com"]] * 2
+    assert seen[0].headers["authorization"] == "Bearer k"
+    assert len(set(ds.SEARCH_QUERIES)) == len(ds.SEARCH_QUERIES)
+
+
+def test_a_refused_search_stops_at_once_and_keeps_what_it_found():
+    answers = [httpx.Response(200, json={"results": [{"url": "https://acme.pinpointhq.com/"}]}),
+               httpx.Response(432)]
+    assert _search(PINPOINT, lambda r: answers.pop(0), 5) == ({"acme"}, "HTTP 432")
+
+
+def test_search_is_off_by_default_and_refuses_a_missing_key_or_another_board(monkeypatch):
+    async def never(*_):
+        raise AssertionError("searched without being asked")
+
+    monkeypatch.setattr(ds, "search_slugs", never)
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    assert ds.main(["--boards", "rippling", "--crawls", "0"]) == 0
+    with pytest.raises(SystemExit, match="TAVILY_API_KEY"):
+        ds.main(["--boards", "rippling", "--crawls", "0", "--search", "1"])
+    monkeypatch.setenv("TAVILY_API_KEY", "k")
+    with pytest.raises(SystemExit, match="rippling pinpoint"):
+        ds.main(["--boards", "lever", "--crawls", "0", "--search", "1"])
 
 
 # --- Index pages ------------------------------------------------------------------

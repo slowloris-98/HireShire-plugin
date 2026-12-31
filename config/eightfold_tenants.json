@@ -42,6 +42,12 @@
     "domain": "atb.com"
   },
   {
+    "token": "australianunity",
+    "label": "Australian Unity",
+    "base": "https://australianunity.eightfold.ai",
+    "domain": "australianunity.com.au"
+  },
+  {
     "token": "autodesk",
     "label": "Autodesk",
     "base": "https://autodesk.eightfold.ai",
@@ -58,6 +64,12 @@
     "label": "Boston Scientific",
     "base": "https://bostonscientific.eightfold.ai",
     "domain": "bostonscientific.com"
+  },
+  {
+    "token": "britishcouncil",
+    "label": "British Council",
+    "base": "https://britishcouncil.eightfold.ai",
+    "domain": "britishcouncil.org"
   },
   {
     "token": "caci",
@@ -94,6 +106,18 @@
     "label": "Deloitte",
     "base": "https://deloitte.eightfold.ai",
     "domain": "deloitte.de"
+  },
+  {
+    "token": "dexcom",
+    "label": "Dexcom",
+    "base": "https://dexcom.eightfold.ai",
+    "domain": "dexcom.com"
+  },
+  {
+    "token": "dolby",
+    "label": "Dolby",
+    "base": "https://dolby.eightfold.ai",
+    "domain": "dolby.com"
   },
   {
     "token": "dsm",
@@ -136,6 +160,12 @@
     "label": "GlobalFoundries",
     "base": "https://globalfoundries.eightfold.ai",
     "domain": "globalfoundries.com"
+  },
+  {
+    "token": "grupobimbo",
+    "label": "Bimbo Bakeries USA",
+    "base": "https://grupobimbo.eightfold.ai",
+    "domain": "grupobimbo.com"
   },
   {
     "token": "haleon",
@@ -210,6 +240,12 @@
     "domain": "morganstanley.com"
   },
   {
+    "token": "mtsi-va",
+    "label": "Modern Technology Solutions Inc",
+    "base": "https://mtsi-va.eightfold.ai",
+    "domain": "mtsi-va.com"
+  },
+  {
     "token": "nab",
     "label": "National Australia Bank",
     "base": "https://nab.eightfold.ai",
@@ -222,10 +258,22 @@
     "domain": "nformal.com"
   },
   {
+    "token": "ngc",
+    "label": "Northrop Grumman",
+    "base": "https://ngc.eightfold.ai",
+    "domain": "ngc.com"
+  },
+  {
     "token": "nvidia",
     "label": "nvidia",
     "base": "https://nvidia.eightfold.ai",
     "domain": "nvidia.com"
+  },
+  {
+    "token": "omnicell",
+    "label": "Omnicell",
+    "base": "https://omnicell.eightfold.ai",
+    "domain": "omnicell.com"
   },
   {
     "token": "on",
@@ -246,10 +294,22 @@
     "domain": "plexus.com"
   },
   {
+    "token": "premierhealth-eightfold",
+    "label": "Premier Health",
+    "base": "https://premierhealth.eightfold.ai",
+    "domain": "premierhealth.com"
+  },
+  {
     "token": "puertoricogov",
     "label": "OATRH",
     "base": "https://puertoricogov.eightfold.ai",
     "domain": "puertoricogov.com"
+  },
+  {
+    "token": "qlik",
+    "label": "Qlik",
+    "base": "https://qlik.eightfold.ai",
+    "domain": "qlik.com"
   },
   {
     "token": "ralliant",
@@ -258,10 +318,22 @@
     "domain": "ralliant.com"
   },
   {
+    "token": "rotoplas",
+    "label": "Rotoplas",
+    "base": "https://rotoplas.eightfold.ai",
+    "domain": "rotoplas.com"
+  },
+  {
     "token": "slb",
     "label": "SLB",
     "base": "https://slb.eightfold.ai",
     "domain": "slb.com"
+  },
+  {
+    "token": "softtek",
+    "label": "Softtek",
+    "base": "https://softtek.eightfold.ai",
+    "domain": "softtek.com"
   },
   {
     "token": "starbucks",
@@ -316,6 +388,12 @@
     "label": "Vodafone",
     "base": "https://vodafone.eightfold.ai",
     "domain": "vodafone.com"
+  },
+  {
+    "token": "vylor",
+    "label": "Vylor",
+    "base": "https://vylor.eightfold.ai",
+    "domain": "vylor.com"
   },
   {
     "token": "whirlpool",

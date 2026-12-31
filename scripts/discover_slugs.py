@@ -14,6 +14,9 @@ say) through the same gate, and is Lever's main source. Gem (jobs.gem.com) publi
 no sitemap, so the crawl is its only source too; three crawls gave ~1,070 candidates.
 Pinpoint is the one board whose slug is the *subdomain* (`zincwork.pinpointhq.com`),
 so it is queried as `*.pinpointhq.com` and the slug is read off the host.
+Workday and BambooHR are never queried in the crawl: they take `--extra` lists only.
+`--search N` adds N Tavily searches a board for Rippling and Pinpoint, which the crawl
+covers poorly. It needs TAVILY_API_KEY and spends one credit a search.
 
 Two rules, both forced by there being no skip list (see `scraper.py`): every
 shipped slug is requested on every sweep by every user, and a 404 is a deferral,
@@ -42,6 +45,7 @@ changes, so the cache never goes stale.
     python scripts/discover_slugs.py                      # dry run: report only
     python scripts/discover_slugs.py --write              # merge into config/
     python scripts/discover_slugs.py --boards ashby --crawls 1
+    python scripts/discover_slugs.py --boards rippling pinpoint --crawls 0 --search 200
     python scripts/discover_slugs.py --refresh-dead --write  # recompute greenhouse_dead_slugs.json
     python scripts/discover_slugs.py --extra lever=../job-board-aggregator/data/lever_companies.json
 """
@@ -51,6 +55,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -66,13 +71,17 @@ from hireshire import paths  # noqa: E402
 from hireshire.config import GREENHOUSE_DEAD_FILENAME  # noqa: E402
 from hireshire.http_client import build_client, make_retry_decorator  # noqa: E402
 from hireshire.rate_limit import RateLimiter  # noqa: E402
-from hireshire.scrapers import ashby, gem, greenhouse, lever, pinpoint, rippling  # noqa: E402
+from hireshire.scrapers import (  # noqa: E402
+    ashby, bamboohr, gem, greenhouse, lever, pinpoint, rippling, workday,
+)
 from hireshire.scrapers.exceptions import SlugNotFoundError  # noqa: E402
 
 INDEX = "https://index.commoncrawl.org"
 DEFAULT_CACHE = Path(__file__).resolve().parent.parent / "analysis" / "cache" / "commoncrawl"
 
 SLUG_RE = re.compile(r"[a-z0-9][a-z0-9._-]*")
+# Workday's compound slug: company|wd5|site.
+WORKDAY_SLUG_RE = re.compile(r"[a-z0-9][a-z0-9_-]*\|wd\d+\|[a-z0-9][a-z0-9._-]*")
 
 # Path segments on the board hosts that are site furniture, not boards.
 _RESERVED = frozenset({
@@ -89,6 +98,7 @@ class Board:
     filename: str
     # Hosts the scraper can read. The EU hosts are left out on purpose: each
     # scraper's BASE_URL is the US API, so an EU board would never answer it.
+    # Empty means the crawl is never asked and `--extra` is the only source.
     hosts: tuple[str, ...]
     check_url: Callable[[str], str]
     # A candidate this answers True for is never checked or admitted.
@@ -96,6 +106,10 @@ class Board:
     # True when the slug is the subdomain of `hosts[i]` rather than the first path
     # segment on it (Pinpoint).
     slug_in_host: bool = False
+    slug_re: re.Pattern[str] = SLUG_RE
+    headers: dict | None = None
+    # The JSON body when the board's list is a POST (Workday).
+    body: dict | None = None
 
     def cdx_patterns(self) -> list[str]:
         return [f"*.{h}" if self.slug_in_host else f"{h}/*" for h in self.hosts]
@@ -116,6 +130,9 @@ _GEM_NAMED_JUNK = frozenset({"interviewplanner"})
 def _gem_reject(slug: str) -> bool:
     return slug in _GEM_NAMED_JUNK or bool(_GEM_JUNK.search(slug))
 
+
+# Rippling's test boards, and the "Dunder Mifflin" ones its own demos leave public.
+_RIPPLING_JUNK = re.compile(r"dunder-mifflin|(?:^|[-_])(?:test|demo|sandbox)(?:$|[-_\d])")
 
 BOARDS: dict[str, Board] = {
     "greenhouse": Board(
@@ -150,6 +167,21 @@ BOARDS: dict[str, Board] = {
         "rippling", "rippling_companies.json",
         ("ats.rippling.com",),
         rippling.board_url,
+        reject=lambda s: bool(_RIPPLING_JUNK.search(s)),
+    ),
+    "workday": Board(
+        "workday", "workday_companies.json",
+        (),
+        lambda s: f"{workday._WorkdayUrls(s).cxs}/jobs",
+        slug_re=WORKDAY_SLUG_RE,
+        headers=workday._HEADERS,
+        body={"appliedFacets": {}, "limit": workday.PAGE_SIZE, "offset": 0, "searchText": ""},
+    ),
+    "bamboohr": Board(
+        "bamboohr", "bamboohr_companies.json",
+        (),
+        lambda s: bamboohr.LIST_URL.format(slug=s),
+        headers=bamboohr._HEADERS,
     ),
 }
 
@@ -157,12 +189,12 @@ BOARDS: dict[str, Board] = {
 _LOCALE = re.compile(r"[a-z]{2}-[a-z]{2}", re.I)
 
 
-def normalise(raw: str) -> str | None:
+def normalise(raw: str, slug_re: re.Pattern[str] = SLUG_RE) -> str | None:
     """A slug as the shipped lists spell it, or None when it cannot be one."""
     slug = unquote(raw).strip().lower()
     if slug in _RESERVED or slug.startswith("sitemap"):
         return None
-    return slug if SLUG_RE.fullmatch(slug) else None
+    return slug if slug_re.fullmatch(slug) else None
 
 
 def slug_from_url(board: Board, url: str) -> str | None:
@@ -208,10 +240,13 @@ def _retrying(attempts: int):
     return make_retry_decorator(attempts)
 
 
-async def _get(client: httpx.AsyncClient, url: str, params: dict, retry) -> httpx.Response:
+async def _get(client: httpx.AsyncClient, url: str, params: dict, retry,
+               headers: dict | None = None, body: dict | None = None) -> httpx.Response:
+    """A GET, or a POST of `body` when there is one."""
     @retry
     async def once() -> httpx.Response:
-        response = await client.get(url, params=params)
+        response = await client.request("GET" if body is None else "POST", url,
+                                        params=params, headers=headers, json=body)
         if response.status_code in _RETRY_STATUSES:
             response.raise_for_status()
         return response
@@ -308,16 +343,56 @@ async def cdx_lines(
     return lines
 
 
+# --- Search -----------------------------------------------------------------------
+
+TAVILY_URL = "https://api.tavily.com/search"
+# Measured on 10 searches a board: 41% of the companies found on Rippling and 25% on
+# Pinpoint were new and live. Lever and Workday gave almost nothing new.
+SEARCHABLE = ("rippling", "pinpoint")
+_SEARCH_JOBS = (
+    "registered nurse", "software engineer", "accountant", "warehouse associate", "teacher",
+    "sales representative", "construction project manager", "restaurant manager",
+    "marketing coordinator", "electrician", "medical assistant", "customer service",
+    "mechanical engineer", "truck driver", "human resources", "dental hygienist",
+    "therapist", "data analyst", "executive assistant", "security officer",
+    "maintenance technician", "retail store manager", "product manager", "paralegal",
+    "insurance agent", "physician", "machine operator", "social worker", "chef",
+    "financial analyst", "graphic designer", "property manager", "caregiver",
+    "business development", "IT support", "quality inspector", "fitness instructor",
+    "scientist", "operations manager", "intern",
+)
+_SEARCH_PLACES = ("", "Texas", "California", "New York", "Florida", "Canada", "United Kingdom")
+# Every job once before any place repeats, so a small N still spreads wide.
+SEARCH_QUERIES = tuple(f"{job} jobs {place}".strip() for place in _SEARCH_PLACES for job in _SEARCH_JOBS)
+
+
+async def search_slugs(client: httpx.AsyncClient, board: Board, count: int, key: str,
+                       retry) -> tuple[set[str], str | None]:
+    """(slugs found, why it stopped early or None). A refusal is a bad key or spent
+    credits, so the rest would fail too."""
+    found: set[str] = set()
+    for query in SEARCH_QUERIES[:count]:
+        try:
+            response = await _get(client, TAVILY_URL, {}, retry, {"Authorization": f"Bearer {key}"},
+                                  {"query": query, "include_domains": list(board.hosts), "max_results": 20})
+        except httpx.HTTPError as exc:
+            return found, type(exc).__name__
+        if response.status_code != 200:
+            return found, f"HTTP {response.status_code}"
+        found |= {s for r in response.json().get("results", []) if (s := slug_from_url(board, r["url"]))}
+    return found, None
+
+
 # --- The live check -------------------------------------------------------------
 
 
 async def check(client: httpx.AsyncClient, board: Board, slug: str, retry) -> tuple[str, int]:
     """(`admitted` | `empty` | `not_found` | `unverified`, open postings seen)."""
     try:
-        response = await _get(client, board.check_url(slug), {}, retry)
+        response = await _get(client, board.check_url(slug), {}, retry, board.headers, board.body)
     except httpx.HTTPError:
         return "unverified", 0
-    if response.status_code == 404:
+    if response.status_code in (404, 410, 422):  # 422: Workday's "no such site"
         return "not_found", 0
     if response.status_code != 200:
         return "unverified", 0
@@ -325,8 +400,9 @@ async def check(client: httpx.AsyncClient, board: Board, slug: str, retry) -> tu
         data = response.json()
     except ValueError:
         return "unverified", 0
-    # Greenhouse wraps its list in `jobs`, Pinpoint in `data`; the others are bare.
-    postings = data if isinstance(data, list) else (data.get("jobs") or data.get("data") or [])
+    # Lever, Gem and Rippling answer a bare list; the others wrap it under one of these.
+    postings = data if isinstance(data, list) else next(
+        (data[k] for k in ("jobs", "data", "jobPostings", "result") if data.get(k)), [])
     return ("admitted", len(postings)) if postings else ("empty", 0)
 
 
@@ -445,6 +521,12 @@ def _parse_extra(values: list[str]) -> dict[str, list[Path]]:
 
 async def run(args: argparse.Namespace) -> int:
     boards = [BOARDS[b] for b in args.boards]
+    key = os.environ.get("TAVILY_API_KEY", "")
+    if args.search:
+        if any(b.name not in SEARCHABLE for b in boards):
+            raise SystemExit(f"--search works for --boards {' '.join(SEARCHABLE)} only")
+        if not key:
+            raise SystemExit("--search needs a Tavily key in the TAVILY_API_KEY environment variable")
     extra = _parse_extra(args.extra)
     cache = Path(args.cache_dir)
     cache.mkdir(parents=True, exist_ok=True)
@@ -464,10 +546,16 @@ async def run(args: argparse.Namespace) -> int:
                         candidates[board.name] |= slugs_from_cdx(board, lines)
     for board in boards:
         for file in extra.get(board.name, []):
-            candidates[board.name] |= {s for raw in read_list(file) if (s := normalise(raw))}
+            candidates[board.name] |= {s for raw in read_list(file) if (s := normalise(raw, board.slug_re))}
 
     status = 0
     async with build_client(30) as client:
+        for board in boards if args.search else ():
+            found, stopped = await search_slugs(client, board, args.search, key, check_retry)
+            candidates[board.name] |= found
+            print(f"{board.name}: search named {len(found)} companies"
+                  + (f"; stopped early: {stopped}" if stopped else ""))
+            status = 1 if stopped else status
         for board in boards:
             path = paths.SHIPPED_CONFIG / board.filename
             shipped = set(read_list(path))
@@ -510,6 +598,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="newest N Common Crawl crawls to read; 0 checks --extra only")
     parser.add_argument("--extra", action="append", default=[], metavar="BOARD=PATH",
                         help="a JSON list of slugs to check as well; repeatable")
+    parser.add_argument("--search", type=int, default=0, metavar="N",
+                        help=f"also run N Tavily searches a board, {len(SEARCH_QUERIES)} at most "
+                             "(rippling and pinpoint only; one credit each)")
     parser.add_argument("--write", action="store_true", help="merge admitted slugs into config/")
     parser.add_argument("--concurrency", type=int, default=8)
     parser.add_argument("--cdx-attempts", type=int, default=6)

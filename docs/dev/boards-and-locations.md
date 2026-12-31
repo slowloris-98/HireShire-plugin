@@ -60,8 +60,8 @@ Consequences already worked out, which should not be re-derived:
   ~6,066 of those requests get a 404. It is paid in a phase that is already I/O-bound
   and rate-limited per board. `docs/SPECS.md`'s default-sweep figure was always the
   unfiltered one, so it needed no correction — it is simply true now.
-- **The Greenhouse, Lever, Ashby, Gem and Pinpoint lists grow only through
-  `scripts/discover_slugs.py`, and it only ever adds.** With no skip list every
+- **The slug lists (Greenhouse, Lever, Ashby, Gem, Pinpoint, Rippling, Workday, BambooHR)
+  grow only through `scripts/discover_slugs.py`, and it only ever adds.** With no skip list every
   shipped slug is a request on every sweep for every user, so a slug is admitted only
   when the board's own API (the scraper's `BASE_URL`) answers with at least one
   posting. Removal is deliberately absent: it would be the 404-as-verdict the bullet
@@ -73,6 +73,29 @@ Consequences already worked out, which should not be re-derived:
   ~1,100 new live Greenhouse and Ashby boards, and **Lever almost nothing**, because
   the crawler barely visits `jobs.lever.co` (its robots.txt allows it). `--extra
   lever=<list>` runs any other list through the same check, and is Lever's source.
+
+  **Workday and BambooHR never ask the crawl** (`hosts=()`, so `cdx_patterns()` is empty):
+  `--extra` is their only source. Their check sends the scraper's own request, which for
+  Workday is a POST, and Workday's 429 is per IP **and per server cluster** (`wd3`, `wd5`...): on the
+  import `wd12`, `wd501` and `wd503` answered freely while `wd1`, `wd3`, `wd5` and `wd103`
+  refused even known-good boards for hours. Use `--concurrency 1` and small batches, and stop
+  when a cluster refuses. **Employers move cluster**: about 70 candidates were a shipped
+  company and site under a new `wdN`. The board token would differ, so shipping both lists
+  every job twice; check the old one is dead before adding the new one.
+
+  **OpenPostings was imported once, on 2026-12-30**
+  (<https://github.com/Masterjx9/OpenPostings>, `jobs.db` of 2026-06-07; credit to its
+  author). It went through `--extra` and the same live check on every board. It had not
+  been updated in almost seven months and the repo carries no licence, so it is not a
+  standing source. Three slugs were left out because they are shipped Oracle tokens and the
+  applier excludes by token: BambooHR `dps`, Pinpoint `ipsos` and `nmc`.
+
+  **`--search N` runs N Tavily searches a board, for Rippling and Pinpoint only.** The
+  crawl covers those two poorly: on a 20-search pilot, 41% of the companies found on
+  Rippling and 25% on Pinpoint were new and live. Lever and Workday gave almost nothing, so
+  they are refused. It is off by default, `discover_all.py` never passes it on, and each
+  search costs one credit of `TAVILY_API_KEY`. `_RIPPLING_JUNK` exists because the pilot
+  found public "Dunder Mifflin" demo boards carrying fake postings.
 
   **The index server lies with a 200.** It can cut a page off mid-URL and still
   answer 200; measured, 8,105 lines came back as 2,232, and the first version of this

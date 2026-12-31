@@ -68,7 +68,9 @@ REGIONS = ("us2", "us6", "us8", "em2", "em3", "em4", "em5", "ap1", "ap2", "ap3",
 CHECK_LIMIT = 25
 CLASH_SUFFIX = "-oracle"
 
-POD_RE = re.compile(r"[a-z0-9]+\.fa\.[a-z0-9]+\.oraclecloud\.com")
+# Hyphens only in Oracle's `fa-<id>-saasfaprod1` form: other hyphenated pods are test and
+# dev servers (`hcjq-test`, `ehap-dev5`).
+POD_RE = re.compile(r"(?:fa-[a-z0-9]+-saasfaprod\d+|[a-z0-9]+)\.fa\.[a-z0-9]+\.oraclecloud\.com")
 _SITE_RE = re.compile(r"/hcmUI/CandidateExperience/[a-z]{2}(?:[-_][a-z]{2,4})?/sites/([A-Za-z0-9_]+)",
                       re.I)
 _VANITY_SITE_RE = re.compile(r"/[a-z]{2}(?:[-_][a-z]{2,4})?/sites/([A-Za-z0-9_]+)", re.I)

@@ -1,7 +1,7 @@
 # HireShire
 
 **An automated job search that runs on your own machine, on your own Claude
-subscription.** HireShire sweeps job board APIs across **43,000+ employer boards**,
+subscription.** HireShire sweeps job board APIs across **47,000+ employer boards**,
 scores every opening against your resume, and fills out the applications.
 
 Your resume never leaves your disk. The sweep runs from your own IP. Scoring runs
@@ -112,28 +112,28 @@ engineering.
 
 | Board | Companies | In the default sweep |
 |---|---:|:--:|
-| Workday | 12,884 | |
-| BambooHR | 11,316 | |
-| Greenhouse | 9,298 | ✓ |
-| Lever | 4,393 | ✓ |
-| Ashby | 4,376 | ✓ |
-| Gem | 755 | ✓ |
-| Direct portals | 52 | ✓ |
-| Oracle Recruiting Cloud | 301 | ✓ |
-| Pinpoint | 134 | ✓ |
-| Rippling | 410 | ✓ |
-| Avature | 48 | ✓ |
-| **Total** | **43,967** | **19,767** |
+| Workday | 13,209 | |
+| BambooHR | 11,800 | |
+| Greenhouse | 9,996 | ✓ |
+| Lever | 4,398 | ✓ |
+| Ashby | 4,639 | ✓ |
+| Gem | 798 | ✓ |
+| Direct portals | 77 | ✓ |
+| Oracle Recruiting Cloud | 494 | ✓ |
+| Pinpoint | 390 | ✓ |
+| Rippling | 1,568 | ✓ |
+| Avature | 81 | ✓ |
+| **Total** | **47,450** | **22,441** |
 
-**The default sweep is 19,767 of these** — Greenhouse, Ashby, Lever, Gem, Pinpoint, Rippling, Oracle Recruiting
+**The default sweep is 22,441 of these** — Greenhouse, Ashby, Lever, Gem, Pinpoint, Rippling, Oracle Recruiting
 Cloud and the direct portals (Amazon, Apple, Applied Materials, Google, Intuit, Lumen, Meta, Microsoft, Qualcomm, Rivian, which post outside the big
-platforms, plus 42 more Eightfold career sites listed in `config/eightfold_tenants.json` and
+platforms, plus 67 more Eightfold career sites listed in `config/eightfold_tenants.json` and
 the Avature career sites listed in `config/avature_tenants.json`). Workday and
 BambooHR are off by default because they are slow: Workday is POST-based and BambooHR
 needs two requests per company. Turning them on is one answer during setup, and it
 makes each run considerably longer.
 
-That 43,509 is the shipped list, not a promise of 43,509 live boards. A fair number
+That total is the shipped list, not a promise of that many live boards. A fair number
 of them answer "no board here" on any given day — a company that moved platforms,
 or one that has taken its board down. Every slug is tried on every run anyway: a
 slug with no board is recorded against that run and tried again on the next one.

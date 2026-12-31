@@ -168,6 +168,14 @@
     ]
   },
   {
+    "token": "alko-oy",
+    "label": "Alko Oy",
+    "host": "hctj.fa.em2.oraclecloud.com",
+    "sites": [
+      "CX_1002"
+    ]
+  },
+  {
     "token": "allegheny-intermediate-unit",
     "label": "Allegheny Intermediate Unit",
     "host": "einj.fa.us6.oraclecloud.com",
@@ -250,6 +258,14 @@
     ]
   },
   {
+    "token": "apra",
+    "label": "APRA",
+    "host": "ejkm.fa.ap1.oraclecloud.com",
+    "sites": [
+      "CX_1"
+    ]
+  },
+  {
     "token": "araymond",
     "label": "ARaymond",
     "host": "hdex.fa.em3.oraclecloud.com",
@@ -303,6 +319,14 @@
     "host": "ehik.fa.em3.oraclecloud.com",
     "sites": [
       "CX"
+    ]
+  },
+  {
+    "token": "art",
+    "label": "ART",
+    "host": "hcgh.fa.ap1.oraclecloud.com",
+    "sites": [
+      "CX_3001"
     ]
   },
   {
@@ -423,6 +447,14 @@
     ]
   },
   {
+    "token": "bcc-oracle",
+    "label": "BCC",
+    "host": "enre.fa.em3.oraclecloud.com",
+    "sites": [
+      "CX_3001"
+    ]
+  },
+  {
     "token": "bdo-usa-experienced",
     "label": "BDO USA Experienced",
     "host": "ebqb.fa.us2.oraclecloud.com",
@@ -509,6 +541,14 @@
     "host": "ekzl.fa.us2.oraclecloud.com",
     "sites": [
       "CX_2001"
+    ]
+  },
+  {
+    "token": "bsc",
+    "label": "BSC",
+    "host": "ecge.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1003"
     ]
   },
   {
@@ -682,12 +722,28 @@
     ]
   },
   {
+    "token": "charles-county-public-schools",
+    "label": "Charles County Public Schools",
+    "host": "enxp.fa.us6.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "chartwell-career-site-english",
     "label": "Chartwell Career Site English",
     "host": "hcrw.fa.us2.oraclecloud.com",
     "sites": [
       "CX",
       "CX_1"
+    ]
+  },
+  {
+    "token": "cheniere-candidate-experience-external-site",
+    "label": "Cheniere Candidate Experience External Site",
+    "host": "hcgi.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_2"
     ]
   },
   {
@@ -775,6 +831,14 @@
     ]
   },
   {
+    "token": "city-of-hendersonville",
+    "label": "City of Hendersonville",
+    "host": "emmr.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "city-of-memphis",
     "label": "City of Memphis",
     "host": "eeim.fa.us2.oraclecloud.com",
@@ -796,6 +860,14 @@
     "host": "ecwl.fa.us2.oraclecloud.com",
     "sites": [
       "CX_3001"
+    ]
+  },
+  {
+    "token": "cmha-oracle",
+    "label": "CMHA",
+    "host": "enqn.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1002"
     ]
   },
   {
@@ -837,6 +909,14 @@
     "host": "efhn.fa.us6.oraclecloud.com",
     "sites": [
       "CX"
+    ]
+  },
+  {
+    "token": "coopercompanies",
+    "label": "CooperCompanies",
+    "host": "hcjy.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1"
     ]
   },
   {
@@ -907,6 +987,14 @@
     ]
   },
   {
+    "token": "cozen-oconnor",
+    "label": "Cozen O'Connor",
+    "host": "hctq.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1"
+    ]
+  },
+  {
     "token": "creighton-university",
     "label": "Creighton University",
     "host": "hcps.fa.us2.oraclecloud.com",
@@ -931,11 +1019,27 @@
     ]
   },
   {
+    "token": "curia",
+    "label": "CURIA",
+    "host": "hcug.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_2001"
+    ]
+  },
+  {
     "token": "da",
     "label": "DA",
     "host": "hcrg.fa.em2.oraclecloud.com",
     "sites": [
       "CX_1"
+    ]
+  },
+  {
+    "token": "daimler-truck",
+    "label": "Daimler Truck",
+    "host": "fa-exdu-saasfaprod1.fa.ocs.oraclecloud.com",
+    "sites": [
+      "CX"
     ]
   },
   {
@@ -1100,6 +1204,14 @@
     ]
   },
   {
+    "token": "eastern-bank",
+    "label": "Eastern Bank",
+    "host": "gka.fa.us1.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "ebhu",
     "label": "ebhu",
     "host": "ebhu.fa.us2.oraclecloud.com",
@@ -1247,6 +1359,22 @@
     ]
   },
   {
+    "token": "ejvf",
+    "label": "ejvf",
+    "host": "ejvf.fa.em2.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
+    "token": "ejwt",
+    "label": "ejwt",
+    "host": "ejwt.fa.em2.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "ekac",
     "label": "ekac",
     "host": "ekac.fa.ap1.oraclecloud.com",
@@ -1336,6 +1464,14 @@
     ]
   },
   {
+    "token": "envision-healthcare",
+    "label": "Envision Healthcare",
+    "host": "eney.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "eoja",
     "label": "eoja",
     "host": "eoja.fa.ap1.oraclecloud.com",
@@ -1360,6 +1496,14 @@
     ]
   },
   {
+    "token": "esec-experience-site",
+    "label": "ESEC Experience site",
+    "host": "ebfi.fa.em2.oraclecloud.com",
+    "sites": [
+      "CX_1001"
+    ]
+  },
+  {
     "token": "esf",
     "label": "ESF",
     "host": "eoix.fa.ap1.oraclecloud.com",
@@ -1373,6 +1517,14 @@
     "host": "ebuz.fa.em2.oraclecloud.com",
     "sites": [
       "CX"
+    ]
+  },
+  {
+    "token": "essential-energy",
+    "label": "Essential Energy",
+    "host": "enno.fa.ap1.oraclecloud.com",
+    "sites": [
+      "CX_1001"
     ]
   },
   {
@@ -1424,6 +1576,22 @@
     ]
   },
   {
+    "token": "farrans-recruitment-team",
+    "label": "Farrans Recruitment Team",
+    "host": "ejgo.fa.em2.oraclecloud.com",
+    "sites": [
+      "CX_4"
+    ]
+  },
+  {
+    "token": "fhh",
+    "label": "FHH",
+    "host": "fa-emmq-saasfaprod1.fa.ocs.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "fife-council",
     "label": "Fife Council",
     "host": "ekmu.fa.em3.oraclecloud.com",
@@ -1437,6 +1605,14 @@
     "host": "ekov.fa.em3.oraclecloud.com",
     "sites": [
       "CX_2001"
+    ]
+  },
+  {
+    "token": "findex",
+    "label": "Findex",
+    "host": "egvc.fa.ap1.oraclecloud.com",
+    "sites": [
+      "CX_1001"
     ]
   },
   {
@@ -1530,6 +1706,22 @@
     ]
   },
   {
+    "token": "gaston-county-schools",
+    "label": "Gaston County Schools",
+    "host": "eobs.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1001"
+    ]
+  },
+  {
+    "token": "gci",
+    "label": "GCI",
+    "host": "edqv.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "gdi-oracle",
     "label": "GDI",
     "host": "ekif.fa.em2.oraclecloud.com",
@@ -1538,11 +1730,27 @@
     ]
   },
   {
+    "token": "glens-falls-hospital",
+    "label": "Glens Falls Hospital",
+    "host": "hdbg.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1"
+    ]
+  },
+  {
     "token": "government-of-new-brunswick",
     "label": "Government of New Brunswick",
     "host": "emgi.fa.ca3.oraclecloud.com",
     "sites": [
       "CX_1001"
+    ]
+  },
+  {
+    "token": "gowling-wlg",
+    "label": "Gowling WLG",
+    "host": "ehjc.fa.em2.oraclecloud.com",
+    "sites": [
+      "CX_17"
     ]
   },
   {
@@ -1608,6 +1816,14 @@
     "host": "eobn.fa.em3.oraclecloud.com",
     "sites": [
       "CX_2001"
+    ]
+  },
+  {
+    "token": "guthrie",
+    "label": "Guthrie",
+    "host": "elfw.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1001"
     ]
   },
   {
@@ -1720,6 +1936,14 @@
     ]
   },
   {
+    "token": "hdjs",
+    "label": "hdjs",
+    "host": "hdjs.fa.us6.oraclecloud.com",
+    "sites": [
+      "Careers"
+    ]
+  },
+  {
     "token": "healthcareersinsask-ca",
     "label": "HealthCareersInSask.ca",
     "host": "emqk.fa.ca3.oraclecloud.com",
@@ -1739,6 +1963,14 @@
     "token": "heriot-watt-university",
     "label": "Heriot-Watt University",
     "host": "enzj.fa.em3.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
+    "token": "hermes",
+    "label": "Herm\u00e8s",
+    "host": "fa-eoic-saasfaprod1.fa.ocs.oraclecloud.com",
     "sites": [
       "CX"
     ]
@@ -1797,6 +2029,14 @@
     "host": "ebwb.fa.us2.oraclecloud.com",
     "sites": [
       "CX"
+    ]
+  },
+  {
+    "token": "honeywell",
+    "label": "Honeywell",
+    "host": "ibqbjb.fa.ocs.oraclecloud.com",
+    "sites": [
+      "Honeywell"
     ]
   },
   {
@@ -1864,6 +2104,14 @@
     ]
   },
   {
+    "token": "immi",
+    "label": "IMMI",
+    "host": "eifl.fa.us6.oraclecloud.com",
+    "sites": [
+      "CX_1"
+    ]
+  },
+  {
     "token": "income-insurance-limited",
     "label": "Income Insurance Limited",
     "host": "etvy.fa.ap2.oraclecloud.com",
@@ -1922,6 +2170,14 @@
     ]
   },
   {
+    "token": "iom",
+    "label": "IOM",
+    "host": "fa-evlj-saasfaprod1.fa.ocs.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "ipsos",
     "label": "Ipsos",
     "host": "ecqf.fa.em2.oraclecloud.com",
@@ -1957,6 +2213,14 @@
     "token": "jefferies",
     "label": "Jefferies",
     "host": "hdid.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1"
+    ]
+  },
+  {
+    "token": "job-listings-at-liquidity-services-inc",
+    "label": "Job Listings at Liquidity Services Inc.",
+    "host": "ebwi.fa.us2.oraclecloud.com",
     "sites": [
       "CX_1"
     ]
@@ -2134,9 +2398,25 @@
     ]
   },
   {
+    "token": "lorain-county-community-college",
+    "label": "Lorain County Community College",
+    "host": "ccyj.fa.us6.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "lucy-group",
     "label": "Lucy Group",
     "host": "hdga.fa.em3.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
+    "token": "maaden",
+    "label": "Maaden",
+    "host": "fa-epod-saasfaprod1.fa.ocs.oraclecloud.com",
     "sites": [
       "CX"
     ]
@@ -2149,6 +2429,14 @@
       "CX",
       "CX_1001",
       "CX_1002"
+    ]
+  },
+  {
+    "token": "manhattan-da-support-staff-openings",
+    "label": "Manhattan DA - Support Staff Openings",
+    "host": "fa-elzs-saasfaprod1.fa.ocs.oraclecloud.com",
+    "sites": [
+      "CX"
     ]
   },
   {
@@ -2234,11 +2522,27 @@
     ]
   },
   {
+    "token": "metalsa",
+    "label": "Metalsa",
+    "host": "hcun.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1"
+    ]
+  },
+  {
     "token": "michael-baker-international",
     "label": "Michael Baker International",
     "host": "ebxs.fa.us2.oraclecloud.com",
     "sites": [
       "CX_2"
+    ]
+  },
+  {
+    "token": "midmark-corporation",
+    "label": "Midmark Corporation",
+    "host": "hcor.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1"
     ]
   },
   {
@@ -2258,6 +2562,14 @@
     ]
   },
   {
+    "token": "mk",
+    "label": "MK",
+    "host": "ebet.fa.em3.oraclecloud.com",
+    "sites": [
+      "MK"
+    ]
+  },
+  {
     "token": "molina-talent-acquisition",
     "label": "Molina Talent Acquisition",
     "host": "hckd.fa.us2.oraclecloud.com",
@@ -2271,6 +2583,14 @@
     "host": "eicg.fa.em2.oraclecloud.com",
     "sites": [
       "MorrisonsJobs"
+    ]
+  },
+  {
+    "token": "motherson-north-america",
+    "label": "Motherson_North America",
+    "host": "hcnh.fa.us2.oraclecloud.com",
+    "sites": [
+      "Careersite"
     ]
   },
   {
@@ -2444,9 +2764,33 @@
     ]
   },
   {
+    "token": "nmdp",
+    "label": "NMDP",
+    "host": "hddl.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1"
+    ]
+  },
+  {
     "token": "nmt",
     "label": "NMT",
     "host": "ejvr.fa.us6.oraclecloud.com",
+    "sites": [
+      "CX_2"
+    ]
+  },
+  {
+    "token": "northbay",
+    "label": "Northbay",
+    "host": "erou.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1"
+    ]
+  },
+  {
+    "token": "northwell",
+    "label": "Northwell",
+    "host": "eppr.fa.us2.oraclecloud.com",
     "sites": [
       "CX_2"
     ]
@@ -2509,6 +2853,14 @@
     ]
   },
   {
+    "token": "nynas",
+    "label": "Nynas",
+    "host": "hcvl.fa.em2.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "ocbc",
     "label": "OCBC",
     "host": "empq.fa.ap2.oraclecloud.com",
@@ -2544,6 +2896,14 @@
     "token": "ooba",
     "label": "ooba",
     "host": "ejuu.fa.em2.oraclecloud.com",
+    "sites": [
+      "CX_1"
+    ]
+  },
+  {
+    "token": "opex",
+    "label": "OPEX",
+    "host": "cbcz.fa.us2.oraclecloud.com",
     "sites": [
       "CX_1"
     ]
@@ -2597,11 +2957,27 @@
     ]
   },
   {
+    "token": "people-first-bank",
+    "label": "People First Bank",
+    "host": "hcyt.fa.ap1.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "pepper",
     "label": "Pepper",
     "host": "edss.fa.ap1.oraclecloud.com",
     "sites": [
       "CX_1001"
+    ]
+  },
+  {
+    "token": "perficient",
+    "label": "Perficient",
+    "host": "fa-etqd-saasfaprod1.fa.ocs.oraclecloud.com",
+    "sites": [
+      "CX_1"
     ]
   },
   {
@@ -2670,6 +3046,14 @@
     ]
   },
   {
+    "token": "qf",
+    "label": "QF",
+    "host": "fa-eolw-saasfaprod1.fa.ocs.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "qic",
     "label": "QIC",
     "host": "ejbe.fa.ap1.oraclecloud.com",
@@ -2699,6 +3083,14 @@
     "host": "erhk.fa.us2.oraclecloud.com",
     "sites": [
       "CX_1"
+    ]
+  },
+  {
+    "token": "reale-group",
+    "label": "Reale Group",
+    "host": "hcqt.fa.em2.oraclecloud.com",
+    "sites": [
+      "Reale"
     ]
   },
   {
@@ -2752,11 +3144,27 @@
     ]
   },
   {
+    "token": "rj",
+    "label": "RJ",
+    "host": "ejrk.fa.em2.oraclecloud.com",
+    "sites": [
+      "RJCareers"
+    ]
+  },
+  {
     "token": "rjwm",
     "label": "RJWM",
     "host": "hdfg.fa.em3.oraclecloud.com",
     "sites": [
       "CX"
+    ]
+  },
+  {
+    "token": "robotics",
+    "label": "Robotics",
+    "host": "hcex.fa.us2.oraclecloud.com",
+    "sites": [
+      "Robotics"
     ]
   },
   {
@@ -2876,6 +3284,14 @@
     ]
   },
   {
+    "token": "search-jobs-inl-interns",
+    "label": "Search Jobs - INL Interns",
+    "host": "elhe.fa.us8.oraclecloud.com",
+    "sites": [
+      "intern"
+    ]
+  },
+  {
     "token": "seaspan",
     "label": "Seaspan",
     "host": "hckz.fa.us2.oraclecloud.com",
@@ -2898,6 +3314,14 @@
     "host": "elgl.fa.ap1.oraclecloud.com",
     "sites": [
       "CX_2004"
+    ]
+  },
+  {
+    "token": "sensient",
+    "label": "Sensient",
+    "host": "eour.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX"
     ]
   },
   {
@@ -2973,6 +3397,14 @@
     ]
   },
   {
+    "token": "specialized-rehabilitation-hospital",
+    "label": "Specialized Rehabilitation Hospital",
+    "host": "eftr.fa.em2.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "srg",
     "label": "SRG",
     "host": "ecau.fa.em2.oraclecloud.com",
@@ -2992,6 +3424,14 @@
     "token": "stallion",
     "label": "Stallion",
     "host": "eikh.fa.us6.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
+    "token": "standard-life",
+    "label": "Standard Life",
+    "host": "fa-enor-saasfaprod1.fa.ocs.oraclecloud.com",
     "sites": [
       "CX"
     ]
@@ -3071,6 +3511,14 @@
     ]
   },
   {
+    "token": "swan-oracle",
+    "label": "Swan",
+    "host": "epin.fa.em2.oraclecloud.com",
+    "sites": [
+      "CX_1"
+    ]
+  },
+  {
     "token": "t-en",
     "label": "T.EN",
     "host": "hcxg.fa.em2.oraclecloud.com",
@@ -3096,11 +3544,27 @@
     ]
   },
   {
+    "token": "tauck",
+    "label": "Tauck",
+    "host": "fa-emxf-saasfaprod1.fa.ocs.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "te-herenga-wakavictoria-university-of-wellington",
     "label": "Te Herenga Waka\u2014Victoria University of Wellington",
     "host": "ejye.fa.ap1.oraclecloud.com",
     "sites": [
       "CX_1"
+    ]
+  },
+  {
+    "token": "teekay",
+    "label": "Teekay",
+    "host": "eipv.fa.us6.oraclecloud.com",
+    "sites": [
+      "CX_2001"
     ]
   },
   {
@@ -3195,6 +3659,22 @@
     ]
   },
   {
+    "token": "tpi-composites-holdings-llc",
+    "label": "TPI Composites Holdings, LLC",
+    "host": "fa-elwc-saasfaprod1.fa.ocs.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
+    "token": "tradeweb",
+    "label": "Tradeweb",
+    "host": "ecnf.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "trans-ova-genetics",
     "label": "Trans Ova Genetics",
     "host": "hdjm.fa.ca2.oraclecloud.com",
@@ -3202,6 +3682,22 @@
       "TransOva",
       "CX_3",
       "CX_2"
+    ]
+  },
+  {
+    "token": "travelport",
+    "label": "Travelport",
+    "host": "ejzg.fa.us6.oraclecloud.com",
+    "sites": [
+      "CX_1"
+    ]
+  },
+  {
+    "token": "trevi-group",
+    "label": "Trevi Group",
+    "host": "hcqr.fa.em2.oraclecloud.com",
+    "sites": [
+      "CX_2005"
     ]
   },
   {
@@ -3224,6 +3720,14 @@
     "token": "uc-health",
     "label": "UC Health",
     "host": "eswt.fa.us6.oraclecloud.com",
+    "sites": [
+      "CX_1001"
+    ]
+  },
+  {
+    "token": "ue-candidate-experience-espana",
+    "label": "UE - Candidate Experience - Espa\u00f1a",
+    "host": "emer.fa.em3.oraclecloud.com",
     "sites": [
       "CX_1001"
     ]
@@ -3368,6 +3872,14 @@
     ]
   },
   {
+    "token": "verint",
+    "label": "Verint",
+    "host": "fa-epcb-saasfaprod1.fa.ocs.oraclecloud.com",
+    "sites": [
+      "CX"
+    ]
+  },
+  {
     "token": "vertiv",
     "label": "Vertiv",
     "host": "egup.fa.us2.oraclecloud.com",
@@ -3405,6 +3917,14 @@
     "host": "ejti.fa.em3.oraclecloud.com",
     "sites": [
       "WMBC"
+    ]
+  },
+  {
+    "token": "wayne-county",
+    "label": "Wayne County",
+    "host": "emqz.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1"
     ]
   },
   {
@@ -3516,6 +4036,22 @@
       "CX_1",
       "CX_4001",
       "CX_9001"
+    ]
+  },
+  {
+    "token": "zamil-industrial",
+    "label": "Zamil Industrial",
+    "host": "elzx.fa.em2.oraclecloud.com",
+    "sites": [
+      "CX_2001"
+    ]
+  },
+  {
+    "token": "zeus-oracle",
+    "label": "Zeus",
+    "host": "cbhm.fa.us2.oraclecloud.com",
+    "sites": [
+      "CX_1001"
     ]
   }
 ]
