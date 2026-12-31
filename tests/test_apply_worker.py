@@ -590,6 +590,7 @@ def test_a_question_aimed_at_bots_is_handed_to_the_user():
 
     assert "Manual application required." in prompt
     assert "whether you are a bot, an AI" in prompt
+    assert "applicants not use AI to fill in, write or submit an application" in prompt
     assert "do not submit" in prompt
 
 
